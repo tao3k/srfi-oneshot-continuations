@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>SRFI XXX: Concurrent One-Shot Delimited Continuations and Copy-on-Write Promotion</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { max-width: 52rem; margin: 2rem auto; padding: 0 1.25rem; font-family: system-ui, -apple-system, sans-serif; line-height: 1.6; color: #1a1a1a; }
+    code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.92em; }
+    pre { background: #f6f8fa; padding: 0.9rem 1rem; border-radius: 6px; overflow-x: auto; }
+    h1, h2, h3 { line-height: 1.25; }
+    dt { font-weight: 600; margin-top: 1rem; }
+    dd { margin-left: 1.5rem; margin-bottom: 0.75rem; }
+    table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+    th, td { border: 1px solid #d0d7de; padding: 0.45rem 0.7rem; text-align: left; }
+    th { background: #f6f8fa; }
+  </style>
+</head>
+<body>
+
+<h1>Title</h1>
+<p>Concurrent One-Shot Delimited Continuations and Copy-on-Write Promotion</p>
+
+<h1>Author</h1>
+<p>Guangtao / Gambit/Gerbil Contributors</p>
+
+<h1>Status</h1>
+<p>This document is a <em>pre-submission draft</em> prepared prior to assignment of an official SRFI number by the SRFI Editors.</p>
+
+<h1>Abstract</h1>
+<p>This SRFI specifies an orthogonal extension to <a href="https://srfi.schemers.org/srfi-226/">SRFI 226 (Control Features)</a> that adds <em>atomic one-shot delimited continuations</em> (both composable and non-composable), explicit <em>copy-on-write (COW) promotion</em> to multi-shot continuations, <em>non-destructive precondition validation</em>, <em>space-safe reference clearing upon consumption</em>, and <em>SMP acquire/release memory-ordering guarantees</em> aligned with <a href="https://srfi.schemers.org/srfi-230/">SRFI 230 (Atomic Operations)</a>.</p>
+
+<p>The design enables native Scheme runtimes to implement O(1) in-place stack-segment reuse for work-stealing fibers and algebraic effect handlers without sacrificing Scheme's multi-shot expressiveness, while remaining 100% implementable portably on top of SRFI 226 and SRFI 230.</p>
+
+<h1>Rationale</h1>
+
+<h2>Motivation</h2>
+<p>SRFI 226 establishes a clean semantic foundation for continuation prompts, continuation barriers, continuation marks, and delimited composable and non-composable continuations. However, SRFI 226 specifies only multi-shot continuations and leaves multi-core concurrent consumption semantics unspecified. Meanwhile, SRFI 230 specifies data-level atomic operations and memory ordering without addressing control transfer.</p>
+
+<p>Modern concurrent Scheme workloads—most notably work-stealing fiber schedulers, structured concurrency nurseries, and direct-style algebraic effect handlers—exhibit three requirements that pure multi-shot continuations do not directly satisfy:</p>
+<ol>
+  <li><strong>Zero-copy single-shot execution with opt-in multi-shot replay:</strong> The overwhelming majority of suspended fiber and effect continuations are resumed at most once. Identifying single-shot continuations at capture time allows runtimes to reclaim or rewind stack segments in place (as in OCaml 5 and WasmFX), while explicit COW promotion preserves Scheme's ability to fork or replay continuations for search, backtracking, and probabilistic programming.</li>
+  <li><strong>Multi-core SMP linearizability:</strong> In a work-stealing runtime, a continuation captured on one thread is routinely published through a lock-free queue or channel and resumed on another thread, or raced concurrently by multiple threads (e.g., cancellation vs. completion, or concurrent invocation vs. promotion). Consumption must therefore be atomic and linearizable, establishing a <em>happens-before</em> edge between capture/promotion and the winning invocation.</li>
+  <li><strong>Space safety after consumption:</strong> Retaining a reference to an already-consumed one-shot continuation (for instance, in a debugger, event log, or user closure) must not keep the captured stack frames, continuation marks, or dynamic environment alive for garbage collection.</li>
+</ol>
+
+<h2>Why Not Extend SRFI 226 via Errata?</h2>
+<p>SRFI 226 is finalized and intentionally focused on general multi-shot control features. Adding an atomic state machine, COW promotion, SMP happens-before guarantees, and space-safety clearing introduces new semantic commitments and new exported bindings that properly belong in an independent, layered SRFI.</p>
+
+<h2>Design Principles</h2>
+<ul>
+  <li><strong>Observable semantics over stack representation:</strong> This SRFI standardizes the state machine, linearizability, precondition preservation, memory visibility, and GC space safety. Native optimizations such as in-place stack rewinding, segmented stack caching, or closure-code dispatch are permitted but not mandated.</li>
+  <li><strong>Minimal orthogonal surface:</strong> All prompt, barrier, mark, and dynamic-wind semantics are inherited directly from SRFI 226.</li>
+  <li><strong>Strict non-destructive pre-validation:</strong> An invalid invocation (such as invoking a non-composable one-shot continuation when its delimiting prompt is inactive or across a continuation barrier) must raise an exception <em>without</em> consuming the live continuation.</li>
+</ul>
+
+<h1>Semantic Model</h1>
+
+<h2>Three-State Atomic Lifecycle</h2>
+<p>Every one-shot continuation created by this SRFI encapsulates an atomic state drawn from three values: <code>LIVE</code>, <code>CONSUMED</code>, and <code>MULTISHOT</code>. The permitted atomic state transitions are:</p>
+
+<table>
+  <thead>
+    <tr><th>From</th><th>Operation</th><th>To</th><th>Observable Effect</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>LIVE</code></td><td>Valid invocation / <code>call-in</code></td><td><code>CONSUMED</code></td><td>Exclusive winning thread clears retained stack/mark references and transfers control.</td></tr>
+    <tr><td><code>LIVE</code></td><td>Invalid invocation (missing prompt / barrier violation)</td><td><code>LIVE</code></td><td>Raises an exception; state remains <code>LIVE</code>.</td></tr>
+    <tr><td><code>LIVE</code></td><td><code>promote-one-shot-continuation!</code></td><td><code>MULTISHOT</code></td><td>Continuation becomes concurrently reusable; returns <code>#t</code>.</td></tr>
+    <tr><td><code>MULTISHOT</code></td><td><code>promote-one-shot-continuation!</code></td><td><code>MULTISHOT</code></td><td>Idempotent no-op; returns <code>#t</code>.</td></tr>
+    <tr><td><code>MULTISHOT</code></td><td>Valid invocation / <code>call-in</code></td><td><code>MULTISHOT</code></td><td>Replays continuation without clearing shared state (safe under concurrent threads).</td></tr>
+    <tr><td><code>CONSUMED</code></td><td>Any invocation / <code>call-in</code></td><td><code>CONSUMED</code></td><td>Raises a continuation error (already consumed).</td></tr>
+    <tr><td><code>CONSUMED</code></td><td><code>promote-one-shot-continuation!</code></td><td><code>CONSUMED</code></td><td>Raises a continuation error (cannot promote consumed continuation).</td></tr>
+  </tbody>
+</table>
+
+<h2>SMP Linearizability and Memory Ordering</h2>
+<ul>
+  <li><strong>At-most-once exclusive consumption:</strong> If <em>N</em> threads concurrently invoke the same <code>LIVE</code> one-shot continuation (with no concurrent promotion), at most one invocation succeeds; all other invocations observe <code>CONSUMED</code> and raise an exception.</li>
+  <li><strong>Invoke-vs-promote linearizability:</strong> If one thread invokes a <code>LIVE</code> one-shot continuation while another concurrently calls <code>promote-one-shot-continuation!</code>, the two operations linearize in a single total order: either the invocation wins (and promotion raises an already-consumed error), or promotion wins first (and the invocation proceeds in <code>MULTISHOT</code> mode without clearing shared references).</li>
+  <li><strong>Happens-before synchronization:</strong> Capturing a one-shot continuation and publishing it to another thread, as well as a winning <code>LIVE -&gt; CONSUMED</code> or <code>LIVE -&gt; MULTISHOT</code> atomic transition, must provide at least acquire-release synchronization (equivalent to SRFI 230 atomic CAS) so all writes performed prior to capture or promotion are visible to the resuming thread without data races.</li>
+</ul>
+
+<h2>Space Safety and Garbage Collection</h2>
+<p>When a one-shot continuation transitions from <code>LIVE</code> to <code>CONSUMED</code>, the implementation must clear its internal references to the captured continuation frames, continuation marks, and captured dynamic environment prior to or upon transfer of control, so that retaining the consumed continuation procedure cannot pin those objects in memory.</p>
+
+<h2>Cross-Thread Resumption and Abandonment</h2>
+<ul>
+  <li><strong>Composable one-shot continuations</strong> are designed to support cross-thread resumption (e.g., work-stealing fibers), subject to the underlying implementation's thread and continuation-mark model.</li>
+  <li><strong>Non-composable one-shot continuations</strong> require their delimiting prompt tag to be active on the invoking thread, as specified in SRFI 226.</li>
+  <li><strong>Abandonment:</strong> As in SRFI 226, discarding an unconsumed one-shot continuation without invoking it does <em>not</em> implicitly execute <code>dynamic-wind</code> after-thunks; structured cleanup belongs in higher-level constructs such as nurseries or <code>unwind-protect</code>.</li>
+</ul>
+
+<h1>Specification</h1>
+
+<p>The procedures below are exported by library <code>(srfi oneshot-continuations)</code> (to be named <code>(srfi XXX)</code> once assigned).</p>
+
+<dl>
+  <dt><code>(call-with-one-shot-composable-continuation proc)</code><br>
+      <code>(call-with-one-shot-composable-continuation proc prompt-tag)</code></dt>
+  <dd>If <code>prompt-tag</code> is omitted, it defaults to <code>(default-continuation-prompt-tag)</code>. Like SRFI 226's <code>call-with-composable-continuation</code>, captures the current continuation up to but not including the nearest enclosing prompt tagged with <code>prompt-tag</code> (raising an error if no such prompt is active or if a continuation barrier intervenes), reifies it as a <code>LIVE</code> one-shot composable continuation procedure, and passes it to <code>proc</code>. In tail context, the call to <code>proc</code> is in tail context.</dd>
+
+  <dt><code>(call-with-one-shot-non-composable-continuation proc)</code><br>
+      <code>(call-with-one-shot-non-composable-continuation proc prompt-tag)</code><br>
+      <code>(call/1cc proc)</code><br>
+      <code>(call/1cc proc prompt-tag)</code></dt>
+  <dd>If <code>prompt-tag</code> is omitted, it defaults to <code>(default-continuation-prompt-tag)</code>. Like SRFI 226's <code>call-with-non-composable-continuation</code>, captures the current continuation delimited by <code>prompt-tag</code> as a <code>LIVE</code> one-shot non-composable continuation procedure and passes it to <code>proc</code>. <code>call/1cc</code> is an alias. Before atomically transitioning <code>LIVE -&gt; CONSUMED</code> on invocation, the implementation must verify that <code>prompt-tag</code> is active in the current continuation and that no continuation barrier would be entered; if validation fails, an error is raised and the continuation remains <code>LIVE</code>.</dd>
+
+  <dt><code>(one-shot-continuation? obj)</code></dt>
+  <dd>Returns <code>#t</code> if <code>obj</code> is a continuation procedure created by <code>call-with-one-shot-composable-continuation</code> or <code>call-with-one-shot-non-composable-continuation</code> (including after consumption or promotion), and <code>#f</code> otherwise.</dd>
+
+  <dt><code>(one-shot-continuation-consumed? obj)</code></dt>
+  <dd>Returns <code>#t</code> if <code>obj</code> is a one-shot continuation whose atomic state is currently <code>CONSUMED</code> (loaded with acquire semantics), and <code>#f</code> otherwise. Note: in concurrent programs, this predicate returns a point-in-time snapshot suitable for diagnostics and assertions and must not be used as a substitute for atomic invocation.</dd>
+
+  <dt><code>(one-shot-continuation-promoted? obj)</code></dt>
+  <dd>Returns <code>#t</code> if <code>obj</code> is a one-shot continuation whose atomic state is currently <code>MULTISHOT</code> (loaded with acquire semantics), and <code>#f</code> otherwise.</dd>
+
+  <dt><code>(promote-one-shot-continuation! cont)</code></dt>
+  <dd>It is an error if <code>cont</code> does not satisfy <code>one-shot-continuation?</code>. Atomically attempts to transition <code>cont</code> from <code>LIVE</code> to <code>MULTISHOT</code>. If the prior state was <code>LIVE</code> or <code>MULTISHOT</code>, returns <code>#t</code> (idempotent). If the prior state was <code>CONSUMED</code>, raises an error.</dd>
+
+  <dt><code>(call-in-one-shot-continuation cont proc obj ...)</code></dt>
+  <dd>Performs the same non-destructive precondition validation and atomic state transition as invoking <code>cont</code>, and then evaluates <code>(proc obj ...)</code> in tail position within the reinstated continuation (analogous to SRFI 226's <code>call-in-continuation</code>). Native implementations that integrate this SRFI directly into SRFI 226 should make SRFI 226's <code>call-in-continuation</code> dispatch identically on one-shot continuations.</dd>
+</dl>
+
+<h1>Implementation</h1>
+
+<p>A portable R7RS reference implementation built solely on <code>(srfi 226)</code> and <code>(srfi 230)</code> is provided in <code>lib/srfi/oneshot-continuations.sld</code> and <code>lib/srfi/oneshot-continuations.scm</code>.</p>
+
+<p>Native runtimes (such as Gambit-SMP) may implement the same interface directly atop segmented or contiguous stack reclamation using lock-free C11/C23 atomic words, zero-allocation closure-code identity checks, and SATB-safe in-place stack rewinding. The state machine, pre-CAS validation, and weak-memory linearizability properties of this design have been model-checked under PSO weak memory (CBMC), randomized trace exploration (Quint), and mechanized refinement proofs (Lean 4).</p>
+
+<h1>Acknowledgements</h1>
+<p>Thanks to Marc Nieper-Wißkirchen for SRFI 226, SRFI 230, and SRFI 248, and to the Chez Scheme, Racket, OCaml 5, WasmFX, and Gambit communities for foundational work on delimited and one-shot continuations.</p>
+
+<h1>Copyright</h1>
+<p>Copyright &copy; 2026 Guangtao / Gambit/Gerbil Contributors. Licensed under the MIT License.</p>
+
+</body>
+</html>
