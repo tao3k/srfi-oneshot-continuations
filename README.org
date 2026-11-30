@@ -18,18 +18,24 @@ The full specification document is located in [[file:srfi-oneshot-continuations.
 
 ** Repository Layout
 
+- =index.html= — Pre-submission landing page matching official SRFI repository layout.
 - =srfi-oneshot-continuations.html= — Full SRFI specification document following the SRFI 226 specification conventions.
-- =lib/srfi/oneshot-continuations.sld= — Composite R7RS library =(srfi oneshot-continuations)=.
-- =lib/srfi/oneshot-continuations/= — Modular sublibraries (=conditions=, =primitives=, =continuations=, =inspection=, =testing=) built strictly on =(srfi 226)= and =(srfi 230)=.
-- =test-primitives.scm= — Unit tests for conditions, atomic three-state lifecycle, non-destructive pre-CAS validation, and inspection.
-- =test-semantics.scm= — Control-flow semantics tests (=dynamic-wind=, exceptions, multiple values, parameterization delimiting, marks, and opt-in multi-shot backtracking).
+- =lib/srfi/oneshot-continuations.{sld,sls}= — Composite R7RS and R6RS libraries =(srfi oneshot-continuations)=.
+- =lib/srfi/oneshot-continuations/= — Modular R7RS (=.sld=/=.scm=) and R6RS (=.sls=) sublibraries (=conditions=, =primitives=, =continuations=, =inspection=, =testing=) built strictly on =(srfi 226)= and =(srfi 230)=.
+- =test-primitives.scm= — Portable unit tests for conditions, atomic three-state lifecycle, non-destructive pre-CAS validation, and inspection.
+- =test-semantics.scm= — Portable control-flow semantics tests (=dynamic-wind=, exceptions, multiple values, parameterization delimiting, marks, and opt-in multi-shot backtracking).
 - =test-threading.scm= — Multi-core SMP linearizability and GC stress tests (atomic at-most-once races, concurrent promote-vs-invoke linearizability, and cross-thread handoff).
-- =Makefile= — Portable test runner (=make check=).
+- =test-native-gambit.scm= — Native Gambit-SMP =(srfi 226)= conformance suite (O(1) pre-CAS continuation-barrier preservation, two-phase winding guard, prefix relativization, and 12-core SMP linearizability).
+- =bench-oneshot.scm= — Reproducible microbenchmark comparing native Gambit-SMP vs. the portable SRFI 226 + SRFI 230 shim.
+- =Makefile= — Targets: =make check=, =make check-native=, =make check-r6rs-syntax=, and =make bench=.
 
-** Running the Test Suite
+** Running Tests and Benchmarks
 
 #+begin_src sh
 make check
+make check-native
+make check-r6rs-syntax
+make bench
 #+end_src
 
 To override the Scheme runtime (e.g., Gambit-SMP with explicit library path and processor count):

@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <!-- SPDX-FileCopyrightText: 2026 Guangtao / Gambit/Gerbil Contributors -->
+    <!-- SPDX-License-Identifier: MIT -->
+    <meta charset="utf-8">
+    <title>Concurrent One-Shot Delimited Continuations and Copy-on-Write Promotion</title>
+    <link rel="stylesheet" href="https://srfi.schemers.org/srfi.css" type="text/css">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+  </head>
+  <body>
+    <h1>SRFI Draft: Concurrent One-Shot Delimited Continuations and Copy-on-Write Promotion</h1>
+    <p class="authors">by Guangtao / Gambit/Gerbil Contributors</p>
+    <p class="status">status: <em>pre-submission draft</em> (official SRFI number pending assignment by the SRFI Editors)</p>
+    <p class="keywords">keywords: <a href="https://srfi.schemers.org/?keywords=continuations">Continuations</a>, <a href="https://srfi.schemers.org/?keywords=control-flow">Control Flow</a>, <a href="https://srfi.schemers.org/?keywords=concurrency">Concurrency</a></p>
+    <p>See also <a href="https://srfi.schemers.org/srfi-18/">SRFI 18: Multithreading support</a>, <a href="https://srfi.schemers.org/srfi-226/">SRFI 226: Control Features</a>, <a href="https://srfi.schemers.org/srfi-230/">SRFI 230: Atomic Operations</a>, and <a href="https://srfi.schemers.org/srfi-248/">SRFI 248: Minimal Delimited Continuations</a>.</p>
+    <ul>
+      <li><a href="srfi-oneshot-continuations.html">The SRFI Specification Document</a></li>
+      <li><a href="https://github.com/tao3k/srfi-oneshot-continuations">Git repository (on GitHub)</a></li>
+    </ul>
+    <h2>Abstract</h2>
+    <p>This SRFI defines an orthogonal extension to SRFI 226 providing concurrent one-shot delimited continuations (composable and non-composable), explicit copy-on-write (COW) promotion to multi-shot continuations, structured consumed-continuation condition reporting, non-destructive precondition validation, space-safe reference clearing upon consumption, and SMP acquire-release memory-ordering guarantees aligned with SRFI 230.</p>
+  </body>
+</html>

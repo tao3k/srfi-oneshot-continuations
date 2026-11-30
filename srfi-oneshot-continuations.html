@@ -98,7 +98,7 @@
     </style>
   </head>
   <body>
-    <h1><a href="https://srfi.schemers.org/"><img class="srfi-logo" src="https://srfi.schemers.org/srfi-logo.svg" alt="SRFI surfboard logo" /></a>SRFI Draft: Concurrent One-Shot Delimited Continuations and Copy-on-Write Promotion</h1>
+    <h1><a href="https://srfi.schemers.org/"><img class="srfi-logo" src="https://srfi.schemers.org/srfi-logo.svg" alt="SRFI surfboard logo"></a>SRFI Draft: Concurrent One-Shot Delimited Continuations and Copy-on-Write Promotion</h1>
 
     <p>by Guangtao / Gambit/Gerbil Contributors</p>
 
@@ -328,7 +328,16 @@
       </tbody>
     </table>
 
-    <p><strong>Linearizability and memory ordering:</strong> Every transition <code>live</code> &rarr; <code>consumed</code> and <code>live</code> &rarr; <code>promoted</code> executes with at least <em>acquire-release</em> memory ordering (as defined in <cite>SRFI 230</cite>). All concurrent operations on the same one-shot continuation are linearizable: if <em>N</em> threads concurrently invoke a <code>live</code> continuation with no concurrent promotion, at most one invocation succeeds; if invocation races promotion, either the invocation wins (and promotion raises <code>consumed-continuation-error?</code>) or promotion wins first (and all valid invocations proceed concurrently in <code>promoted</code> state). Capture and publication of a one-shot continuation synchronizes-with the winning resumption or promotion.</p>
+    <p><strong>Formal operational invariants:</strong> Conformant implementations must uphold the following seven invariants across single-threaded and multi-core SMP executions:</p>
+    <ol>
+      <li><strong>State monotonicity:</strong> Only <code>live</code> &rarr; <code>consumed</code> and <code>live</code> &rarr; <code>promoted</code> transitions are permitted; neither <code>consumed</code> nor <code>promoted</code> ever transitions back to <code>live</code> or to the other terminal state.</li>
+      <li><strong>At-most-once linearizability:</strong> If <em>N</em> threads concurrently invoke a <code>live</code> continuation without concurrent promotion, at most one invocation succeeds; all other invocations observe <code>consumed</code> and raise a <code>consumed-continuation-error?</code>.</li>
+      <li><strong>Invoke-vs-promote total order:</strong> Concurrent invocation and promotion of a <code>live</code> continuation linearize in a single total order: either promotion wins first (all valid invocations proceed concurrently in <code>promoted</code> state without mutating shared state) or one invocation wins first (promotion raises <code>consumed-continuation-error?</code>).</li>
+      <li><strong>Non-destructive pre-validation:</strong> Any invocation rejected due to an inactive delimiting prompt or continuation-barrier entry must leave a <code>live</code> continuation in state <code>live</code>.</li>
+      <li><strong>Acquire-release visibility:</strong> Every winning <code>live</code> &rarr; <code>consumed</code> or <code>live</code> &rarr; <code>promoted</code> transition executes with at least SRFI 230 <code>acquire-release</code> memory ordering, and publication of a captured continuation synchronizes-with its resumption or promotion.</li>
+      <li><strong>Space-safe clearing:</strong> Upon winning <code>live</code> &rarr; <code>consumed</code>, internal references to captured frames, marks, handlers, and dynamic-environment deltas must be severed prior to or upon control transfer.</li>
+      <li><strong>Prefix relativization and barrier monotonicity:</strong> Replaying a one-shot or promoted continuation containing nested inner prompts must preserve the resumer's marks, parameterizations, handlers, and active continuation barriers across inner prompt returns and aborts.</li>
+    </ol>
 
     <h3 id="safety">Safety</h3>
 
@@ -337,6 +346,11 @@
     <h3 id="conditions">Conditions</h3>
 
     <dl class="entries">
+      <dt class="condition-type"><code>&amp;consumed-continuation</code></dt>
+      <dd>
+        <p>In implementations supporting <cite>R<sup>6</sup>RS</cite> / <cite>SRFI 226</cite> compound condition types, <code>&amp;consumed-continuation</code> is a subtype of SRFI 226's <code>&amp;continuation</code> with an immutable field recording the consumed continuation (or <code>#f</code>). Condition objects created by <code>make-consumed-continuation-error</code> satisfy both <code>consumed-continuation-error?</code> and <code>continuation-violation?</code>.</p>
+      </dd>
+
       <dt class="procedure"><code>(make-consumed-continuation-error <var>message</var>)</code></dt>
       <dt class="procedure"><code>(make-consumed-continuation-error <var>message</var> <var>cont</var>)</code></dt>
       <dd>
@@ -465,18 +479,22 @@
 
     <h3 id="portability">Portability</h3>
 
-    <p>The reference implementation in <code>lib/srfi/oneshot-continuations/</code> is written in portable <cite>R<sup>7</sup>RS</cite> Scheme using only <code>(scheme base)</code>, <code>(scheme case-lambda)</code>, <code>(srfi 226)</code>, and <code>(srfi 230)</code>, with an optional <code>cond-expand</code> branch for weak-key identity tables on Gambit so abandoned continuation closures are reclaimed without leaks.</p>
+    <p>Dual portable reference implementations are provided in <code>lib/srfi/</code>:</p>
+    <ul>
+      <li><strong>R<sup>7</sup>RS implementation (<code>.sld</code> / <code>.scm</code>):</strong> Built strictly on <code>(scheme base)</code>, <code>(scheme case-lambda)</code>, <code>(srfi 226)</code>, and <code>(srfi 230)</code>, with an optional <code>cond-expand</code> weak-key identity table on Gambit so abandoned continuation closures are reclaimed without leaks.</li>
+      <li><strong>R<sup>6</sup>RS implementation (<code>.sls</code>):</strong> Built on <code>(rnrs)</code>, <code>(srfi :226 control ...)</code>, and <code>(srfi :230 atomic)</code>, integrating <code>&amp;consumed-continuation</code> directly as a subtype of SRFI 226's <code>&amp;continuation</code> condition type.</li>
+    </ul>
 
     <h3 id="sample-implementation">Sample Implementation</h3>
 
     <p>The modular sample implementation consists of:</p>
     <ul>
-      <li><code>lib/srfi/oneshot-continuations/conditions.sld</code> &amp; <code>conditions.scm</code></li>
-      <li><code>lib/srfi/oneshot-continuations/primitives.sld</code> &amp; <code>primitives.scm</code></li>
-      <li><code>lib/srfi/oneshot-continuations/continuations.sld</code> &amp; <code>continuations.scm</code></li>
-      <li><code>lib/srfi/oneshot-continuations/inspection.sld</code> &amp; <code>inspection.scm</code></li>
-      <li><code>lib/srfi/oneshot-continuations.sld</code> (composite library)</li>
-      <li><code>test-primitives.scm</code>, <code>test-semantics.scm</code>, and <code>test-threading.scm</code></li>
+      <li><code>lib/srfi/oneshot-continuations/conditions.{sld,scm,sls}</code></li>
+      <li><code>lib/srfi/oneshot-continuations/primitives.{sld,scm,sls}</code></li>
+      <li><code>lib/srfi/oneshot-continuations/continuations.{sld,scm,sls}</code></li>
+      <li><code>lib/srfi/oneshot-continuations/inspection.{sld,scm,sls}</code></li>
+      <li><code>lib/srfi/oneshot-continuations.{sld,sls}</code> (composite libraries)</li>
+      <li><code>test-primitives.scm</code>, <code>test-semantics.scm</code>, <code>test-threading.scm</code>, <code>test-native-gambit.scm</code>, and <code>bench-oneshot.scm</code></li>
     </ul>
 
     <h3 id="native-architecture">Native Runtime Architecture and Formal Verification</h3>
@@ -490,7 +508,32 @@
       <li>Two-phase split winding guards and capture-time prefix relativization preserve exact exception routing, LCA unwind/restore diffs, and barrier monotonicity across nested and concurrent replays.</li>
     </ul>
 
-    <p>The protocol has been formally verified in Gambit-SMP across three independent layers: randomized trace exploration in Quint (10,000+ traces, 0 invariant violations), mechanized refinement proofs in Lean 4 (0 <code>sorry</code>), and bounded model checking under Partial Store Order (<code>--mm pso</code>) in CBMC with negative mutant verification.</p>
+    <p><strong>Empirical motivation (reproducible via <code>make bench</code>):</strong> On Apple Silicon running Gambit-SMP (<code>p=12</code>, interpreted driver, 100,000 iterations), native integration eliminates global registry synchronization and closure wrapping overhead by ~5&times; compared to the portable SRFI 226 + SRFI 230 shim:</p>
+
+    <table class="transitions">
+      <thead>
+        <tr><th>Benchmark (<code>bench-oneshot.scm</code>)</th><th>Latency (ns/op)</th><th>Throughput (Mops/s)</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Native Gambit-SMP <code>call/1cc</code> capture + invoke</td><td>~1,023</td><td>~0.98</td></tr>
+        <tr><td>Native Gambit-SMP one-shot composable capture + invoke</td><td>~1,451</td><td>~0.69</td></tr>
+        <tr><td>Native Gambit-SMP <code>promote!</code> + 2&times; multi-shot replay</td><td>~1,922</td><td>~0.52</td></tr>
+        <tr><td>Portable SRFI 226 + SRFI 230 one-shot composable shim</td><td>~7,256</td><td>~0.14</td></tr>
+      </tbody>
+    </table>
+
+    <p><strong>Three-layer formal verification summary:</strong> The atomic lifecycle, pre-CAS validation, prefix relativization, and weak-memory linearizability invariants of the Gambit-SMP native implementation have been verified across three independent formal layers:</p>
+
+    <table class="transitions">
+      <thead>
+        <tr><th>Verification Layer</th><th>Tool / Memory Model</th><th>Scope Verified</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Trace Model Checking</td><td>Quint (10,000+ randomized traces)</td><td>3-state lifecycle, pre-CAS barrier/prompt preservation, LCA unwind diff, prefix rebase</td></tr>
+        <tr><td>Mechanized Refinement Proofs</td><td>Lean 4 (0 <code>sorry</code>)</td><td>At-most-once consumption, rejected-call preservation, multi-shot rebase purity, barrier monotonicity</td></tr>
+        <tr><td>Weak-Memory Bounded Model Checking</td><td>CBMC (<code>--mm pso</code> + negative mutants)</td><td>C23 atomic CAS DRF-0 ordering, non-atomic &amp; premature-CAS mutants rejected</td></tr>
+      </tbody>
+    </table>
 
     <h2 id="acknowledgements">Acknowledgements</h2>
 
