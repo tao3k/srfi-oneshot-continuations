@@ -1,0 +1,39 @@
+# SPDX-FileCopyrightText: 2026 Guangtao / Gambit/Gerbil Contributors
+# SPDX-License-Identifier: MIT
+
+* SRFI Draft: Concurrent One-Shot Delimited Continuations and Copy-on-Write Promotion
+
+** by Guangtao / Gambit/Gerbil Contributors
+
+keywords: [[https://srfi.schemers.org/?keywords=continuations][Continuations]], [[https://srfi.schemers.org/?keywords=control-flow][Control Flow]], [[https://srfi.schemers.org/?keywords=concurrency][Concurrency]]
+
+library-name: oneshot-continuations
+
+This repository hosts the pre-submission draft of *Concurrent One-Shot Delimited Continuations and Copy-on-Write Promotion*, a proposed [[https://srfi.schemers.org/][Scheme Request for Implementation]] (official SRFI number pending assignment by the SRFI Editors).
+
+This proposal is in /pre-submission draft/ status.
+See also [[https://srfi.schemers.org/srfi-18/][SRFI 18: Multithreading support]], [[https://srfi.schemers.org/srfi-226/][SRFI 226: Control Features]], [[https://srfi.schemers.org/srfi-230/][SRFI 230: Atomic Operations]], and [[https://srfi.schemers.org/srfi-248/][SRFI 248: Minimal Delimited Continuations]].
+
+The full specification document is located in [[file:srfi-oneshot-continuations.html][srfi-oneshot-continuations.html]].
+
+** Repository Layout
+
+- =srfi-oneshot-continuations.html= — Full SRFI specification document following the SRFI 226 specification conventions.
+- =lib/srfi/oneshot-continuations.sld= — Composite R7RS library =(srfi oneshot-continuations)=.
+- =lib/srfi/oneshot-continuations/= — Modular sublibraries (=conditions=, =primitives=, =continuations=, =inspection=, =testing=) built strictly on =(srfi 226)= and =(srfi 230)=.
+- =test-primitives.scm= — Unit tests for conditions, atomic three-state lifecycle, non-destructive pre-CAS validation, and inspection.
+- =test-semantics.scm= — Control-flow semantics tests (=dynamic-wind=, exceptions, multiple values, parameterization delimiting, marks, and opt-in multi-shot backtracking).
+- =test-threading.scm= — Multi-core SMP linearizability and GC stress tests (atomic at-most-once races, concurrent promote-vs-invoke linearizability, and cross-thread handoff).
+- =Makefile= — Portable test runner (=make check=).
+
+** Running the Test Suite
+
+#+begin_src sh
+make check
+#+end_src
+
+To override the Scheme runtime (e.g., Gambit-SMP with explicit library path and processor count):
+
+#+begin_src sh
+make check SCHEME="gsi -:~~lib=/path/to/gambit/lib,search=lib,p12"
+#+end_src
