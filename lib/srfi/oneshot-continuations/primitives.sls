@@ -16,7 +16,7 @@
     %acquire-continuation!)
   (import
     (rnrs)
-    (only (srfi :226 control continuations)
+    (only (srfi :226 control prompts)
           continuation-prompt-available?)
     (srfi :230 atomic)
     (srfi oneshot-continuations conditions)
@@ -40,9 +40,12 @@
     (let spin ()
       (when (atomic-flag-test-and-set! %registry-lock (memory-order acquire))
         (spin)))
-    (let ([res (thunk)])
-      (atomic-flag-clear! %registry-lock (memory-order release))
-      res))
+    (guard (ex [#t
+                (atomic-flag-clear! %registry-lock (memory-order release))
+                (raise ex)])
+      (let ([res (thunk)])
+        (atomic-flag-clear! %registry-lock (memory-order release))
+        res)))
 
   (define (%register-cell! proc cell)
     (%with-registry-lock

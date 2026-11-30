@@ -27,9 +27,12 @@
   (let spin ()
     (if (atomic-flag-test-and-set! %registry-lock (memory-order acquire))
         (spin)))
-  (let ((res (thunk)))
-    (atomic-flag-clear! %registry-lock (memory-order release))
-    res))
+  (guard (ex (#t
+              (atomic-flag-clear! %registry-lock (memory-order release))
+              (raise ex)))
+    (let ((res (thunk)))
+      (atomic-flag-clear! %registry-lock (memory-order release))
+      res)))
 
 (cond-expand
   (gambit

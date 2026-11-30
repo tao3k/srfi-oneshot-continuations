@@ -7,9 +7,21 @@
 ;;;   3. Cross-thread composable one-shot handoff + GC hammering
 
 (import (scheme base)
-        (only (srfi 226)
-              make-continuation-prompt-tag
-              call-with-continuation-prompt)
+        (except (srfi 226)
+                call-with-one-shot-composable-continuation
+                call-with-one-shot-non-composable-continuation
+                call/1cc
+                one-shot-continuation?
+                one-shot-composable-continuation?
+                one-shot-non-composable-continuation?
+                one-shot-continuation-state
+                one-shot-continuation-consumed?
+                one-shot-continuation-promoted?
+                promote-one-shot-continuation!
+                make-consumed-continuation-error
+                consumed-continuation-error?
+                consumed-continuation-error-message
+                consumed-continuation-error-continuation)
         (srfi 230)
         (srfi oneshot-continuations)
         (srfi oneshot-continuations testing))
@@ -146,7 +158,68 @@
                       (thread-start! th)
                       (loop (+ i 1) (cons th acc)))))))
          (for-each (lambda (th) (test-equal 'smp-cross-thread-param #t (thread-join! th)))
-                   ths)))))
+                   ths))
+
+     ;; 4. Concurrent read-only inspection (`one-shot-continuation-marks`,
+     ;;    `one-shot-continuation-prompt-available?`, `one-shot-continuation-state`)
+     ;;    racing against consumption (Invariant I6: total, non-throwing, zero torn state)
+     (let ((rounds 40)
+           (all-clean? #t))
+       (let rloop ((r 0))
+         (when (< r rounds)
+           (let ((t (make-continuation-prompt-tag 'smp-inspect-race))
+                 (saved #f)
+                 (go (make-atomic-fxbox 0))
+                 (bad (make-atomic-fxbox 0)))
+             (call-with-continuation-prompt
+              (lambda ()
+                (with-continuation-mark 'trace-key 'live-mark
+                  (begin
+                    (call-with-one-shot-composable-continuation
+                     (lambda (k) (set! saved k) 'cap)
+                     t)
+                    'resumed)))
+              t)
+             (let* ((consumer
+                     (make-thread
+                      (lambda ()
+                        (let wait ()
+                          (when (= (atomic-fxbox-ref go (memory-order acquire)) 0)
+                            (wait)))
+                        (saved))))
+                    (observers
+                     (let loop ((i 0) (acc '()))
+                       (if (= i (- nthreads 1))
+                           acc
+                           (let ((th (make-thread
+                                      (lambda ()
+                                        (let wait ()
+                                          (when (= (atomic-fxbox-ref go (memory-order acquire)) 0)
+                                            (wait)))
+                                        (guard (e (#t (atomic-fxbox+/fetch! bad 1)))
+                                          (let* ((st (one-shot-continuation-state saved))
+                                                 (ms (one-shot-continuation-marks saved t))
+                                                 (mv (continuation-mark-set-first ms 'trace-key 'empty))
+                                                 (pa (one-shot-continuation-prompt-available? t saved)))
+                                            (unless (and (or (eq? st 'live) (eq? st 'consumed))
+                                                         (or (eq? mv 'live-mark) (eq? mv 'empty))
+                                                         (boolean? pa))
+                                              (atomic-fxbox+/fetch! bad 1))))))))
+                             (thread-start! th)
+                             (loop (+ i 1) (cons th acc)))))))
+               (thread-start! consumer)
+               (atomic-fxbox+/fetch! go 1 (memory-order release))
+               (thread-join! consumer)
+               (for-each thread-join! observers))
+             (unless (and (= (atomic-fxbox-ref bad) 0)
+                          (eq? (one-shot-continuation-state saved) 'consumed)
+                          (eq? (continuation-mark-set-first
+                                (one-shot-continuation-marks saved t)
+                                'trace-key 'empty)
+                               'empty))
+               (set! all-clean? #f))
+             (rloop (+ r 1)))))
+       (test-equal 'smp-concurrent-inspection-total #t all-clean?)))))
   (else
    (test-assert 'single-thread-fallback #t)))
 

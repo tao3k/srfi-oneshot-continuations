@@ -80,6 +80,10 @@
    (lambda ()
      (+ 10 (call-with-one-shot-composable-continuation (lambda (k) (set! kc k) 0) t)))
    t)
+  ;; `call-in` and `return-to` reject composable one-shot continuations without burning them
+  (test-error 'nat-call-in-rejects-comp (lambda () (call-in kc values 1)))
+  (test-error 'nat-return-to-rejects-comp (lambda () (return-to kc 1)))
+  (test-equal 'nat-kc-still-live-after-call-in-reject 'live (one-shot-continuation-state kc))
   (test-equal 'nat-cic-comp 52 (call-in-continuation kc + 20 22))
   (test-equal 'nat-cic-comp-consumed 'consumed (one-shot-continuation-state kc))
   (test-consumed-error 'nat-cic-comp-twice consumed-continuation-error?

@@ -18,8 +18,7 @@
     (only (srfi :226 control prompts)
           default-continuation-prompt-tag
           continuation-prompt-tag?
-          call-with-continuation-prompt)
-    (only (srfi :226 control continuations)
+          call-with-continuation-prompt
           continuation-prompt-available?)
     (only (srfi :226 control continuation-marks)
           continuation-marks

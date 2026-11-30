@@ -319,6 +319,36 @@
       </dd>
     </dl>
 
+    <p><strong>Exported identifier quick reference:</strong></p>
+
+    <table class="transitions">
+      <thead>
+        <tr><th>Identifier</th><th>Sublibrary</th><th>Kind / Signature</th><th>Summary</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>&amp;consumed-continuation</code></td><td><code>conditions</code></td><td>R<sup>6</sup>RS condition type</td><td>Subtype of SRFI 226 <code>&amp;continuation</code> for spent one-shot continuations</td></tr>
+        <tr><td><code>make-consumed-continuation-error</code></td><td><code>conditions</code></td><td><code>(<var>message</var> [<var>cont</var>])</code></td><td>Constructs a consumed-continuation error condition</td></tr>
+        <tr><td><code>consumed-continuation-error?</code></td><td><code>conditions</code></td><td><code>(<var>obj</var>)</code></td><td>Predicate for consumed-continuation error conditions</td></tr>
+        <tr><td><code>consumed-continuation-error-message</code></td><td><code>conditions</code></td><td><code>(<var>err</var>)</code></td><td>Returns message string from <code><var>err</var></code></td></tr>
+        <tr><td><code>consumed-continuation-error-continuation</code></td><td><code>conditions</code></td><td><code>(<var>err</var>)</code></td><td>Returns consumed continuation recorded in <code><var>err</var></code> or <code>#f</code></td></tr>
+        <tr><td><code>call-with-one-shot-composable-continuation</code></td><td><code>continuations</code></td><td><code>(<var>proc</var> [<var>tag</var>])</code></td><td>Captures composable one-shot delimited continuation up to <code><var>tag</var></code></td></tr>
+        <tr><td><code>call-with-one-shot-non-composable-continuation</code></td><td><code>continuations</code></td><td><code>(<var>proc</var> [<var>tag</var>])</code></td><td>Captures non-composable one-shot delimited continuation up to <code><var>tag</var></code></td></tr>
+        <tr><td><code>call/1cc</code></td><td><code>continuations</code></td><td><code>(<var>proc</var> [<var>tag</var>])</code></td><td>Short alias for <code>call-with-one-shot-non-composable-continuation</code></td></tr>
+        <tr><td><code>call-in-one-shot-continuation</code></td><td><code>continuations</code></td><td><code>(<var>cont</var> <var>proc</var> <var>obj</var> &hellip;)</code></td><td>Tail-calls <code><var>proc</var></code> inside reinstated one-shot continuation</td></tr>
+        <tr><td><code>call-in-one-shot</code></td><td><code>continuations</code></td><td><code>(<var>cont</var> <var>proc</var> <var>obj</var> &hellip;)</code></td><td>As <code>call-in-one-shot-continuation</code>, requiring non-composable <code><var>cont</var></code></td></tr>
+        <tr><td><code>return-to-one-shot</code></td><td><code>continuations</code></td><td><code>(<var>cont</var> <var>obj</var> &hellip;)</code></td><td>Delivers <code><var>obj</var> &hellip;</code> to non-composable one-shot <code><var>cont</var></code></td></tr>
+        <tr><td><code>one-shot-continuation?</code></td><td><code>inspection</code></td><td><code>(<var>obj</var>)</code></td><td>True for any continuation created by one-shot capture</td></tr>
+        <tr><td><code>one-shot-composable-continuation?</code></td><td><code>inspection</code></td><td><code>(<var>obj</var>)</code></td><td>True for composable one-shot continuations</td></tr>
+        <tr><td><code>one-shot-non-composable-continuation?</code></td><td><code>inspection</code></td><td><code>(<var>obj</var>)</code></td><td>True for non-composable one-shot continuations</td></tr>
+        <tr><td><code>one-shot-continuation-state</code></td><td><code>inspection</code></td><td><code>(<var>obj</var>)</code></td><td>Acquire snapshot: <code>live</code>, <code>consumed</code>, <code>promoted</code>, or <code>#f</code></td></tr>
+        <tr><td><code>one-shot-continuation-consumed?</code></td><td><code>inspection</code></td><td><code>(<var>obj</var>)</code></td><td>True iff current state snapshot is <code>consumed</code></td></tr>
+        <tr><td><code>one-shot-continuation-promoted?</code></td><td><code>inspection</code></td><td><code>(<var>obj</var>)</code></td><td>True iff current state snapshot is <code>promoted</code></td></tr>
+        <tr><td><code>promote-one-shot-continuation!</code></td><td><code>inspection</code></td><td><code>(<var>cont</var>)</code></td><td>Atomic idempotent <code>live</code> &rarr; <code>promoted</code> CAS; raises on <code>consumed</code></td></tr>
+        <tr><td><code>one-shot-continuation-marks</code></td><td><code>inspection</code></td><td><code>(<var>cont</var> [<var>tag</var>])</code></td><td>Total mark inspection (empty mark set when <code>consumed</code>)</td></tr>
+        <tr><td><code>one-shot-continuation-prompt-available?</code></td><td><code>inspection</code></td><td><code>(<var>tag</var> <var>cont</var>)</code></td><td>Total prompt availability check on <code><var>cont</var></code> (<code>#f</code> when <code>consumed</code>)</td></tr>
+      </tbody>
+    </table>
+
     <h3 id="entry-format">Entry format</h3>
 
     <p>Naming conventions follow <cite>SRFI 226</cite>:</p>
