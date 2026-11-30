@@ -75,11 +75,11 @@
   (let ((cell (%lookup-cell cont)))
     (unless cell
       (error "one-shot-continuation-prompt-available?: expected one-shot continuation" cont))
-    (if (and (eq? (%cell-kind cell) 'noncomp)
-             (eq? (%cell-tag cell) tag))
-        #t
-        (let ((st (atomic-fxbox-ref (%cell-state-box cell) (memory-order acquire))))
-          (if (= st %STATE-CONSUMED)
-              #f
+    (let ((st (atomic-fxbox-ref (%cell-state-box cell) (memory-order acquire))))
+      (if (= st %STATE-CONSUMED)
+          #f
+          (if (and (eq? (%cell-kind cell) 'noncomp)
+                   (eq? (%cell-tag cell) tag))
+              #t
               (let ((k (atomic-box-ref (%cell-cont-box cell) (memory-order acquire))))
                 (and k (continuation-prompt-available? tag k))))))))

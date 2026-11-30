@@ -159,11 +159,12 @@
     <h2 id="issues">Issues</h2>
 
     <ol>
-      <li><strong>Predicate stability after promotion:</strong> In this draft, <code>one-shot-continuation?</code> remains <code>#t</code> after <code>promote-one-shot-continuation!</code> (identifying continuations created under the one-shot protocol), while <code>one-shot-continuation-state</code>, <code>one-shot-continuation-consumed?</code>, and <code>one-shot-continuation-promoted?</code> distinguish lifecycle states. Should <code>one-shot-continuation?</code> remain <code>#t</code> after promotion, or return <code>#f</code> once promoted?</li>
-      <li><strong>Short alias <code>call/1cc</code> arity:</strong> Following Chez Scheme and Gambit, <code>call/1cc</code> is defined here as an alias for <code>call-with-one-shot-non-composable-continuation</code> (accepting an optional <code>prompt-tag</code>). Should <code>call/1cc</code> instead take strictly one argument (the default prompt tag), mirroring SRFI 226's <code>call/cc</code>?</li>
-      <li><strong>R<sup>6</sup>RS condition integration:</strong> In R<sup>6</sup>RS / SRFI 226 condition hierarchies, <code>&amp;consumed-continuation</code> should be a subtype of SRFI 226's <code>&amp;continuation</code>. In R<sup>7</sup>RS-small, a distinct record type satisfying <code>consumed-continuation-error?</code> is portable. Should both the R<sup>6</sup>RS condition type and the R<sup>7</sup>RS predicate API be exported in separate sublibraries?</li>
-      <li><strong>Inspection of consumed continuations:</strong> This draft specifies that read-only inspection (<code>one-shot-continuation-marks</code> / <code>continuation-marks</code>) on a <code>consumed</code> continuation is total and returns an empty mark set (directly reflecting space-safe reference clearing and avoiding spurious crashes in concurrent debuggers/profilers), while control-transfer and state-mutating operations raise <code>consumed-continuation-error?</code>. Should inspecting marks on a consumed continuation instead raise an error?</li>
-      <li><strong>Portable barrier pre-validation:</strong> SRFI 226 does not expose a predicate to test whether invoking a continuation would enter a continuation barrier prior to jumping. Native runtimes can check both prompt availability and barrier entry in O(1) before the <code>live</code> &rarr; <code>consumed</code> CAS; portable shims layered strictly above SRFI 226 can pre-check prompt availability portably but require runtime support (or wrapping <code>call-with-continuation-barrier</code>) for pre-CAS barrier checks.</li>
+      <li><strong>Predicate stability after promotion:</strong> <em>Current draft choice:</em> <code>one-shot-continuation?</code> remains <code>#t</code> after <code>promote-one-shot-continuation!</code> (identifying continuations created under the one-shot protocol), while <code>one-shot-continuation-state</code>, <code>one-shot-continuation-consumed?</code>, and <code>one-shot-continuation-promoted?</code> distinguish lifecycle states. <em>Alternative:</em> return <code>#f</code> from <code>one-shot-continuation?</code> once promoted, treating promotion as a type change rather than a state transition.</li>
+      <li><strong>Short alias <code>call/1cc</code> arity:</strong> <em>Current draft choice:</em> following Chez Scheme and Gambit, <code>call/1cc</code> is an alias for <code>call-with-one-shot-non-composable-continuation</code> accepting an optional <code>prompt-tag</code>. <em>Alternative:</em> restrict <code>call/1cc</code> strictly to one argument (always using <code>(default-continuation-prompt-tag)</code>), mirroring SRFI 226's <code>call/cc</code>.</li>
+      <li><strong>R<sup>6</sup>RS condition integration:</strong> <em>Current draft choice:</em> in R<sup>6</sup>RS / SRFI 226 condition hierarchies, <code>&amp;consumed-continuation</code> is a subtype of SRFI 226's <code>&amp;continuation</code> exported by <code>(srfi oneshot-continuations conditions)</code>; in R<sup>7</sup>RS-small, a distinct record type satisfies <code>consumed-continuation-error?</code>. Should both the R<sup>6</sup>RS condition type and R<sup>7</sup>RS predicate API live in the same <code>conditions</code> sublibrary or be split?</li>
+      <li><strong>Inspection of consumed continuations:</strong> <em>Current draft choice:</em> read-only inspection (<code>one-shot-continuation-marks</code> and <code>one-shot-continuation-prompt-available?</code>) on a <code>consumed</code> continuation is total and returns an empty mark set / <code>#f</code> (directly reflecting space-safe clearing and keeping concurrent debuggers/profilers crash-free), while control-transfer and state-mutating operations raise <code>consumed-continuation-error?</code>. <em>Alternative:</em> raise <code>consumed-continuation-error?</code> on inspection as well.</li>
+      <li><strong>Portable barrier pre-validation:</strong> SRFI 226 does not expose a predicate testing whether invoking a continuation would enter a continuation barrier prior to jumping. Native runtimes check both prompt availability and barrier entry in O(1) before the <code>live</code> &rarr; <code>consumed</code> CAS; portable shims layered strictly above SRFI 226 pre-check prompt availability portably but require runtime support (or wrapping <code>call-with-continuation-barrier</code>) for pre-CAS barrier checks. Should this SRFI optionally recommend a companion barrier-query hook for SRFI 226 implementations?</li>
+      <li><strong>Unprompted <code>call/1cc</code> outside any prompt:</strong> <em>Current draft choice:</em> matching SRFI 226's delimited capture model, <code>call-with-one-shot-non-composable-continuation</code> and <code>call/1cc</code> require an enclosing prompt matching <code>prompt-tag</code>. Some runtimes (such as Gambit and Chez Scheme) also permit unprompted <code>call/1cc</code> to capture up to the thread root when no explicit prompt is installed. Should unprompted fallback be left as an implementation extension or standardized?</li>
     </ol>
 
     <h2 id="rationale">Rationale</h2>
@@ -512,7 +513,7 @@
 
       <dt class="procedure"><code>(one-shot-continuation-prompt-available? <var>prompt-tag</var> <var>cont</var>)</code></dt>
       <dd>
-        <p>Returns <code>#t</code> if <code><var>cont</var></code> is a non-composable one-shot continuation delimited by <code><var>prompt-tag</var></code>, or if <code><var>cont</var></code> is not <code>consumed</code> and contains a prompt tagged with <code><var>prompt-tag</var></code>; otherwise returns <code>#f</code>.</p>
+        <p>If <code><var>cont</var></code> is currently <code>consumed</code>, returns <code>#f</code> (reflecting space-safe reference clearing). Otherwise returns <code>#t</code> if <code><var>cont</var></code> is a non-composable one-shot continuation delimited by <code><var>prompt-tag</var></code>, or if <code><var>cont</var></code> contains a prompt tagged with <code><var>prompt-tag</var></code>; otherwise returns <code>#f</code>.</p>
       </dd>
     </dl>
 
@@ -562,17 +563,19 @@
       <li>Two-phase split winding guards and capture-time prefix relativization preserve exact exception routing, LCA unwind/restore diffs, and barrier monotonicity across nested and concurrent replays.</li>
     </ul>
 
-    <p><strong>Empirical motivation (reproducible via <code>make bench</code>):</strong> On Apple Silicon running Gambit-SMP (<code>p=12</code>, interpreted driver, 100,000 iterations), native integration eliminates global registry synchronization and closure wrapping overhead by ~5&times; compared to the portable SRFI 226 + SRFI 230 shim:</p>
+    <p><strong>Empirical motivation (reproducible via <code>make bench</code>):</strong> On Apple Silicon running Gambit-SMP (interpreted driver, 100,000 single-thread iterations and 12&nbsp;&times;&nbsp;25,000 parallel iterations at <code>p=12</code>), native lock-free closure-code integration outperforms the portable SRFI 226 + SRFI 230 global-registry shim by ~5&times; single-threaded and <strong>~10&ndash;11&times;</strong> in 12-core aggregate throughput:</p>
 
     <table class="transitions">
       <thead>
-        <tr><th>Benchmark (<code>bench-oneshot.scm</code>)</th><th>Latency (ns/op)</th><th>Throughput (Mops/s)</th></tr>
+        <tr><th>Benchmark (<code>bench-oneshot.scm</code>)</th><th>Mode</th><th>Throughput (Mops/s)</th><th>Relative Speedup</th></tr>
       </thead>
       <tbody>
-        <tr><td>Native Gambit-SMP <code>call/1cc</code> capture + invoke</td><td>~1,023</td><td>~0.98</td></tr>
-        <tr><td>Native Gambit-SMP one-shot composable capture + invoke</td><td>~1,451</td><td>~0.69</td></tr>
-        <tr><td>Native Gambit-SMP <code>promote!</code> + 2&times; multi-shot replay</td><td>~1,922</td><td>~0.52</td></tr>
-        <tr><td>Portable SRFI 226 + SRFI 230 one-shot composable shim</td><td>~7,256</td><td>~0.14</td></tr>
+        <tr><td>Native Gambit-SMP <code>call/1cc</code> capture + invoke</td><td>1 thread</td><td>~0.28</td><td>~7.6&times; vs. shim</td></tr>
+        <tr><td>Native Gambit-SMP one-shot composable capture + invoke</td><td>1 thread</td><td>~0.18&ndash;0.21</td><td>~5.0&times; vs. shim</td></tr>
+        <tr><td>Native Gambit-SMP <code>promote!</code> + 2&times; multi-shot replay</td><td>1 thread</td><td>~0.08&ndash;0.14</td><td>&mdash;</td></tr>
+        <tr><td>Portable SRFI 226 + SRFI 230 one-shot composable shim</td><td>1 thread</td><td>~0.037&ndash;0.045</td><td>1.0&times; baseline</td></tr>
+        <tr><td>SMP native Gambit-SMP one-shot composable (lock-free)</td><td>12 threads</td><td>~0.93&ndash;1.21 aggregate</td><td><strong>~10.5&ndash;11&times;</strong> vs. SMP shim</td></tr>
+        <tr><td>SMP portable SRFI 226 + SRFI 230 shim (global registry lock)</td><td>12 threads</td><td>~0.085&ndash;0.116 aggregate</td><td>1.0&times; SMP baseline</td></tr>
       </tbody>
     </table>
 

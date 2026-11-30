@@ -96,6 +96,7 @@
         t))
      t))
   (test-equal 'nat-kn-consumed 'consumed (one-shot-continuation-state kn))
+  (test-equal 'nat-kn-consumed-prompt-unavail #f (continuation-prompt-available? t kn))
   (test-consumed-error 'nat-kn-promote-consumed consumed-continuation-error?
     (lambda () (promote-one-shot-continuation! kn))))
 

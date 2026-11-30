@@ -112,6 +112,8 @@
   (test-equal 'nc-recover 99
     (call-with-continuation-prompt (lambda () (saved 99)) t1))
   (test-equal 'nc-now-consumed 'consumed (one-shot-continuation-state saved))
+  (test-equal 'nc-consumed-prompt-t1 #f (one-shot-continuation-prompt-available? t1 saved))
+  (test-equal 'nc-consumed-prompt-t2 #f (one-shot-continuation-prompt-available? t2 saved))
   ;; `call/1cc` alias & `call-in-one-shot` / `return-to-one-shot`
   (test-equal 'call1cc-return-to 77
     (call-with-continuation-prompt

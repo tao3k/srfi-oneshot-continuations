@@ -2,7 +2,8 @@
 ; SPDX-License-Identifier: MIT
 
 ;;; Reproducible microbenchmark comparing native Gambit-SMP one-shot delimited
-;;; continuations against the portable SRFI 226 + SRFI 230 reference shim.
+;;; continuations against the portable SRFI 226 + SRFI 230 reference shim,
+;;; both single-threaded and under multi-core SMP parallel load.
 
 (import (scheme base)
         (scheme write)
@@ -75,3 +76,60 @@
           tag))
        tag)
       (saved 42))))
+
+(cond-expand
+  (gambit
+   (let ((nthreads (##current-vm-processor-count)))
+     (when (> nthreads 1)
+       (let ((per-thr 25000))
+         (define (run-smp-bench name make-worker)
+           (let* ((t0 (current-jiffy))
+                  (jps (jiffies-per-second))
+                  (ths (let loop ((i 0) (acc '()))
+                         (if (= i nthreads)
+                             acc
+                             (let ((th (make-thread (make-worker i))))
+                               (thread-start! th)
+                               (loop (+ i 1) (cons th acc)))))))
+             (for-each thread-join! ths)
+             (let* ((dt (/ (exact->inexact (- (current-jiffy) t0)) (exact->inexact jps)))
+                    (total (* nthreads per-thr))
+                    (mops (/ (/ total dt) 1e6)))
+               (display name)
+               (display " (")
+               (display nthreads)
+               (display " threads): ")
+               (display (/ (round (* mops 1000.0)) 1000.0))
+               (display " Mops/s aggregate")
+               (newline))))
+         (run-smp-bench "SMP native one-shot composable"
+           (lambda (tid)
+             (let ((t (nat-make-continuation-prompt-tag 'smp-nat)))
+               (lambda ()
+                 (let loop ((i 0))
+                   (when (< i per-thr)
+                     (let ((saved #f))
+                       (nat-call-with-continuation-prompt
+                        (lambda ()
+                          (nat-call-with-one-shot-composable-continuation
+                           (lambda (k) (set! saved k) 0)
+                           t))
+                        t)
+                       (saved 42))
+                     (loop (+ i 1))))))))
+         (run-smp-bench "SMP portable SRFI 226+230 shim"
+           (lambda (tid)
+             (let ((t (nat-make-continuation-prompt-tag 'smp-port)))
+               (lambda ()
+                 (let loop ((i 0))
+                   (when (< i per-thr)
+                     (let ((saved #f))
+                       (nat-call-with-continuation-prompt
+                        (lambda ()
+                          (port-call-with-one-shot-composable-continuation
+                           (lambda (k) (set! saved k) 0)
+                           t))
+                        t)
+                       (saved 42))
+                     (loop (+ i 1))))))))))))
+  (else #f))
