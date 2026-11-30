@@ -16,19 +16,49 @@ See also [[https://srfi.schemers.org/srfi-18/][SRFI 18: Multithreading support]]
 
 The full specification document is located in [[file:srfi-oneshot-continuations.html][srfi-oneshot-continuations.html]].
 
+** Highlights
+
+- Orthogonal extension to SRFI 226 providing *one-shot composable* and *one-shot non-composable* delimited continuations (=call-with-one-shot-composable-continuation=, =call-with-one-shot-non-composable-continuation=, =call/1cc=).
+- Explicit, idempotent *copy-on-write (COW) promotion* (=promote-one-shot-continuation!=) from =live= to =promoted= for backtracking and multi-shot replay.
+- Structured consumed-continuation condition reporting (=consumed-continuation-error?=, R6RS =&consumed-continuation= <: SRFI 226 =&continuation=).
+- Seven formal operational invariants (I1–I7): monotone 3-state atomic lifecycle, at-most-once SMP linearizability, invoke-vs-promote total order, non-destructive pre-CAS prompt/barrier validation, SRFI 230 =acquire-release= DRF-0 visibility, space-safe clearing with total concurrent inspection, and prefix/=denv= relativization & rebasing.
+
+** Implementation Experience & Empirical Results
+
+Validated across two independent native Scheme runtimes plus the portable R7RS/R6RS reference implementation:
+
+| Implementation | State & Identity | Condition Integration | Verified Test Suites |
+|----------------+------------------+-----------------------+----------------------|
+| *Portable Reference* (=(srfi oneshot-continuations)=) | SRFI 230 =atomic-fxbox= / =atomic-box= + weak/ephemeron registry | R7RS record; R6RS =&consumed-continuation= <: =&continuation= | 108 assertions (=p=1/4/12=), 8/8 R6RS syntax, 3 examples |
+| *Gambit-SMP Native* (=(srfi 226)= + =(gambit effect)=) | Inline C23 atomic cell + lock-free O(1) closure-code identity + SATB reclaim | Opaque =consumed-continuation-error= | =srfi/226= 442/442, =gambit/effect= 706/706, =gambit/parallel= 236/236 (=p=1/4/12=, C & JS 0 warnings) |
+| *Gerbil Scheme SMP* (=:std/control=) | 64-shard weak registry; inline atomic slot 8 + C-runtime rewind for =EffectContinuation= | =ConsumedContinuationError= <: =ContextError= | =control-test.ss=, =sync/nursery-test.ss=, =actor/nursery-test.ss= (all =MODULE-OK=) |
+
+Measured on Apple Silicon (12-core SMP, 100,000 single-thread iterations / 12 × 25,000 parallel iterations, interpreted drivers):
+
+| System & Benchmark | Mode | Throughput / Latency | Relative Speedup |
+|--------------------+------+----------------------+------------------|
+| Gambit-SMP native =call/1cc= | 1 thread (=p=12=) | ~0.28 Mops/s (~3.5 µs/op) | ~7.6× vs. shim |
+| Gambit-SMP native one-shot composable | 1 thread (=p=12=) | ~0.18–0.21 Mops/s (~4.8–5.4 µs/op) | ~5.0× vs. shim |
+| Portable SRFI 226+230 one-shot shim | 1 thread (=p=12=) | ~0.037–0.045 Mops/s (~22.1–26.9 µs/op) | 1.0× baseline |
+| Gambit-SMP native one-shot composable (lock-free) | 12 threads (=p=12=) | ~0.93–1.21 Mops/s aggregate | *~10.5–11×* vs. SMP shim |
+| Portable SRFI 226+230 shim (global lock) | 12 threads (=p=12=) | ~0.085–0.116 Mops/s aggregate | 1.0× SMP baseline |
+| Gerbil =:std/control= =call/1cc= & composable | 1 thread (=gxi=) | ~0.038–0.042 Mops/s (~24.1–26.4 µs/op) | 64-shard weak registry (400k ops clean) |
+| Gerbil =:std/control= effect =perform= + =resume= | 1 thread (=gxi=) | ~0.245 Mops/s (~4.1 µs/op) | ~6× vs. weak table; ~2.5× vs. 2× COW |
+| Gerbil =:std/control= effect =perform= + 2× =resume-multishot= | 1 thread (=gxi=) | ~0.097 Mops/s (~10.3 µs/op) | Opt-in multi-shot COW replay |
+
 ** Repository Layout
 
 - =index.html= — Pre-submission landing page matching official SRFI repository layout.
 - =srfi-oneshot-continuations.html= — Full SRFI specification document following the SRFI 226 specification conventions.
 - =lib/srfi/oneshot-continuations.{sld,sls}= — Composite R7RS and R6RS libraries =(srfi oneshot-continuations)=.
 - =lib/srfi/oneshot-continuations/= — Modular R7RS (=.sld=/=.scm=) and R6RS (=.sls=) sublibraries (=conditions=, =registry= / =registry.chezscheme=, =primitives=, =continuations=, =inspection=, =testing=) built strictly on =(srfi 226)= and =(srfi 230)=.
-- =test-primitives.scm= — Portable unit tests for conditions, atomic three-state lifecycle, non-destructive pre-CAS validation, and inspection.
-- =test-semantics.scm= — Portable control-flow semantics tests (=dynamic-wind=, exceptions, multiple values, parameterization delimiting, marks, and opt-in multi-shot backtracking).
-- =test-threading.scm= — Multi-core SMP linearizability and GC stress tests (atomic at-most-once races, concurrent promote-vs-invoke linearizability, and cross-thread handoff).
-- =test-native-gambit.scm= — Native Gambit-SMP =(srfi 226)= conformance suite (O(1) pre-CAS continuation-barrier preservation, two-phase winding guard, prefix relativization, and 12-core SMP linearizability).
+- =test-primitives.scm= — Portable unit tests (49 assertions) for conditions, atomic three-state lifecycle, non-destructive pre-CAS validation, and inspection.
+- =test-semantics.scm= — Portable control-flow semantics tests (16 assertions) for =dynamic-wind=, exceptions, multiple values, parameterization delimiting, marks, barriers, and opt-in multi-shot backtracking.
+- =test-threading.scm= — Multi-core SMP linearizability and GC stress tests (15 assertions @ =p=12=: atomic at-most-once races, concurrent promote-vs-invoke, cross-thread handoff, and concurrent inspection vs. consumption).
+- =test-native-gambit.scm= — Native Gambit-SMP =(srfi 226)= conformance suite (28 assertions).
 - =test-r6rs.sps= — Top-level R6RS test program exercising =(srfi oneshot-continuations)= and the =&consumed-continuation= condition hierarchy.
 - =examples/= — Runnable example programs (=cooperative-scheduler.scm=, =algebraic-effects.scm=, =racing-timeout.scm=).
-- =bench-oneshot.scm= — Reproducible microbenchmark comparing native Gambit-SMP vs. the portable SRFI 226 + SRFI 230 shim.
+- =bench-oneshot.scm= — Reproducible single-thread and 12-core SMP microbenchmark comparing native Gambit-SMP vs. the portable SRFI 226 + SRFI 230 shim.
 - =Makefile= — Targets: =make check=, =make check-native=, =make check-r6rs-syntax=, =make check-examples=, and =make bench=.
 
 ** Running Tests and Benchmarks
@@ -50,8 +80,8 @@ make check SCHEME="gsi -:~~lib=/path/to/gambit/lib,search=lib,p12"
 ** Companion Formal Verification Suite
 
 To keep this SRFI repository pure Scheme and submodule-free, the scoped formal
-verification models (10 Quint trace models, 5 Lean 4 refinement proof modules,
-and 9 CBMC =--mm pso= weak-memory harnesses with 36 negative mutants) are
-maintained in a dedicated companion repository:
+verification models (10 Quint trace models, 5 Lean 4 refinement proof modules
+with 0 =sorry=, and 9 CBMC =--mm pso= weak-memory harnesses with 36 negative
+mutants) are maintained in a dedicated companion repository:
 
 - [[https://github.com/tao3k/srfi-oneshot-continuations-formal][tao3k/srfi-oneshot-continuations-formal]] (run =make check= to reproduce all layers)
