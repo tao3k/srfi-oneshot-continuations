@@ -205,6 +205,28 @@
       <li><strong><cite>R<sup>7</sup>RS</cite> and <cite>R<sup>6</sup>RS</cite>:</strong> All procedures follow standard Scheme multiple-value and tail-context conventions.</li>
     </ul>
 
+    <table class="transitions">
+      <thead>
+        <tr>
+          <th>Feature</th>
+          <th>SRFI 226</th>
+          <th>Chez <code>call/1cc</code></th>
+          <th>OCaml 5</th>
+          <th>WasmFX</th>
+          <th>This SRFI</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>Delimited prompts &amp; composable capture</td><td>Yes</td><td>No</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+        <tr><td>One-shot O(1) stack reuse fast path</td><td>No</td><td>Yes (undelimited)</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+        <tr><td>Opt-in COW multi-shot promotion</td><td>Always multi-shot</td><td>Implicit on nested <code>call/cc</code></td><td>No</td><td>No</td><td>Yes (explicit <code>promote!</code>)</td></tr>
+        <tr><td>SMP atomic linearizable consumption</td><td>N/A</td><td>No</td><td>No (single-domain)</td><td>No</td><td>Yes (SRFI 230 <code>acq-rel</code>)</td></tr>
+        <tr><td>Pre-CAS prompt &amp; barrier preservation</td><td>N/A</td><td>No</td><td>N/A</td><td>N/A</td><td>Yes</td></tr>
+        <tr><td>Space-safe clearing on consumption</td><td>No</td><td>Implementation-defined</td><td>Yes</td><td>Yes</td><td>Yes (required)</td></tr>
+        <tr><td>Portable SRFI 226 + SRFI 230 fallback</td><td>&mdash;</td><td>No</td><td>No</td><td>No</td><td>Yes (R<sup>7</sup>RS &amp; R<sup>6</sup>RS)</td></tr>
+      </tbody>
+    </table>
+
     <h3 id="examples">Examples</h3>
 
     <p>The following example uses one-shot capture by default and explicitly promotes to multi-shot only when backtracking is required:</p>
@@ -524,16 +546,16 @@
       </tbody>
     </table>
 
-    <p><strong>Three-layer formal verification summary:</strong> The atomic lifecycle, pre-CAS validation, prefix relativization, and weak-memory linearizability invariants of the Gambit-SMP native implementation have been verified across three independent formal layers. To keep this SRFI repository pure Scheme and submodule-free, the 21 self-contained verification artifacts are published in the companion repository <a href="https://github.com/tao3k/srfi-oneshot-continuations-formal"><code>tao3k/srfi-oneshot-continuations-formal</code></a> (reproducible via <code>make check</code>):</p>
+    <p><strong>Three-layer formal verification summary:</strong> The atomic lifecycle, pre-CAS validation, prefix relativization, delimited parameterization rebasing, and weak-memory linearizability invariants of the Gambit-SMP native implementation have been verified across three independent formal layers. To keep this SRFI repository pure Scheme and submodule-free, the 24 self-contained verification artifacts are published in the companion repository <a href="https://github.com/tao3k/srfi-oneshot-continuations-formal"><code>tao3k/srfi-oneshot-continuations-formal</code></a> (reproducible via <code>make check</code>):</p>
 
     <table class="transitions">
       <thead>
         <tr><th>Verification Layer</th><th>Tool / Memory Model</th><th>Artifacts &amp; Scope Verified</th></tr>
       </thead>
       <tbody>
-        <tr><td>Trace Model Checking</td><td>Quint (<code>quint test</code> + randomized traces)</td><td>9 models: 3-state atomic lifecycle, pre-CAS barrier/prompt preservation, LCA unwind diff, prefix rebase, marks</td></tr>
-        <tr><td>Mechanized Refinement Proofs</td><td>Lean 4 (0 <code>sorry</code>)</td><td>4 proof modules: at-most-once consumption, rejected-call preservation, multi-shot rebase purity, barrier linearity</td></tr>
-        <tr><td>Weak-Memory Bounded Model Checking</td><td>CBMC (<code>--mm pso</code> + 32 negative mutants)</td><td>8 harnesses: C11/C23 atomic CAS DRF-0 ordering, all 32 injected violation mutants caught</td></tr>
+        <tr><td>Trace Model Checking</td><td>Quint (<code>quint test</code> + randomized traces)</td><td>10 models: 3-state atomic lifecycle, pre-CAS barrier/prompt preservation, LCA unwind diff, prefix &amp; <code>denv</code> rebase, marks</td></tr>
+        <tr><td>Mechanized Refinement Proofs</td><td>Lean 4 (0 <code>sorry</code>)</td><td>5 proof modules: at-most-once consumption, rejected-call preservation, multi-shot rebase purity, barrier linearity, parameterization isolation</td></tr>
+        <tr><td>Weak-Memory Bounded Model Checking</td><td>CBMC (<code>--mm pso</code> + 36 negative mutants)</td><td>9 harnesses: C11/C23 atomic CAS DRF-0 ordering, all 36 injected violation mutants caught</td></tr>
       </tbody>
     </table>
 
@@ -546,8 +568,8 @@
       <tbody>
         <tr><td>I1&ndash;I3 (Lifecycle, at-most-once, invoke vs. promote)</td><td><code>srfi226_lockfree_oneshot_smp.qnt</code></td><td><code>Srfi226BarrierFullExtentAndOneshotPrecheckRefinement.lean</code></td><td><code>srfi226-barrier-oneshot-smp/harness.c</code></td></tr>
         <tr><td>I4 (Pre-CAS prompt &amp; barrier preservation)</td><td><code>srfi226_barrier_full_extent_and_oneshot_precheck_smp.qnt</code>, <code>call_in_continuation_and_resume_throw_smp.qnt</code></td><td><code>Srfi226BarrierFullExtentAndOneshotPrecheckRefinement.lean</code>, <code>CallInContinuationAndResumeThrowRefinement.lean</code></td><td><code>srfi226-barrier-oneshot-smp/harness.c</code>, <code>call-in-continuation-resume-throw-smp/harness.c</code></td></tr>
-        <tr><td>I5&ndash;I6 (Acquire-release DRF-0, space-safe clear, marks)</td><td><code>srfi226_transactional_wind_and_oneshot_clear_smp.qnt</code>, <code>srfi226_marks_dynamic_unwind_and_immediate_smp.qnt</code></td><td><code>CallInContinuationAndResumeThrowRefinement.lean</code></td><td><code>srfi226-transactional-wind-oneshot-clear-smp/harness.c</code>, <code>srfi226-marks-dynamic-unwind-smp/harness.c</code></td></tr>
-        <tr><td>I7 (Prefix relativization &amp; barrier linearity)</td><td><code>mc_prefix_relativize_and_rebase_smp.qnt</code>, <code>transactional_continuation_barrier_smp.qnt</code>, <code>srfi226_noncomp_barrier_and_graft_carrier_smp.qnt</code></td><td><code>McPrefixRelativizeAndRebaseRefinement.lean</code>, <code>TransactionalContinuationBarrierRefinement.lean</code></td><td><code>mc-prefix-rebase-smp/harness.c</code>, <code>transactional-continuation-barrier-smp/harness.c</code>, <code>srfi226-noncomp-barrier-graft-carrier-smp/harness.c</code></td></tr>
+        <tr><td>I5&ndash;I6 (Acquire-release DRF-0, space-safe clear, marks)</td><td><code>srfi226_transactional_wind_and_oneshot_clear_smp.qnt</code>, <code>srfi226_marks_dynamic_unwind_and_immediate_smp.qnt</code></td><td><code>CallInContinuationAndResumeThrowRefinement.lean</code>, <code>DenvRelativizeAndRebaseRefinement.lean</code></td><td><code>srfi226-transactional-wind-oneshot-clear-smp/harness.c</code>, <code>srfi226-marks-dynamic-unwind-smp/harness.c</code></td></tr>
+        <tr><td>I7 (Prefix &amp; <code>denv</code> relativization, barrier linearity)</td><td><code>mc_prefix_relativize_and_rebase_smp.qnt</code>, <code>denv_relativize_and_rebase_smp.qnt</code>, <code>transactional_continuation_barrier_smp.qnt</code>, <code>srfi226_noncomp_barrier_and_graft_carrier_smp.qnt</code></td><td><code>McPrefixRelativizeAndRebaseRefinement.lean</code>, <code>DenvRelativizeAndRebaseRefinement.lean</code>, <code>TransactionalContinuationBarrierRefinement.lean</code></td><td><code>mc-prefix-rebase-smp/harness.c</code>, <code>denv-rebase-oneshot-smp/harness.c</code>, <code>transactional-continuation-barrier-smp/harness.c</code>, <code>srfi226-noncomp-barrier-graft-carrier-smp/harness.c</code></td></tr>
       </tbody>
     </table>
 

@@ -50,8 +50,8 @@ make check SCHEME="gsi -:~~lib=/path/to/gambit/lib,search=lib,p12"
 ** Companion Formal Verification Suite
 
 To keep this SRFI repository pure Scheme and submodule-free, the scoped formal
-verification models (9 Quint trace models, 4 Lean 4 refinement proof modules,
-and 8 CBMC =--mm pso= weak-memory harnesses with 32 negative mutants) are
+verification models (10 Quint trace models, 5 Lean 4 refinement proof modules,
+and 9 CBMC =--mm pso= weak-memory harnesses with 36 negative mutants) are
 maintained in a dedicated companion repository:
 
 - [[https://github.com/tao3k/srfi-oneshot-continuations-formal][tao3k/srfi-oneshot-continuations-formal]] (run =make check= to reproduce all layers)
