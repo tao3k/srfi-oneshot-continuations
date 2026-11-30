@@ -482,7 +482,7 @@
     <p>Dual portable reference implementations are provided in <code>lib/srfi/</code>:</p>
     <ul>
       <li><strong>R<sup>7</sup>RS implementation (<code>.sld</code> / <code>.scm</code>):</strong> Built strictly on <code>(scheme base)</code>, <code>(scheme case-lambda)</code>, <code>(srfi 226)</code>, and <code>(srfi 230)</code>, with an optional <code>cond-expand</code> weak-key identity table on Gambit so abandoned continuation closures are reclaimed without leaks.</li>
-      <li><strong>R<sup>6</sup>RS implementation (<code>.sls</code>):</strong> Built on <code>(rnrs)</code>, <code>(srfi :226 control ...)</code>, and <code>(srfi :230 atomic)</code>, integrating <code>&amp;consumed-continuation</code> directly as a subtype of SRFI 226's <code>&amp;continuation</code> condition type.</li>
+      <li><strong>R<sup>6</sup>RS implementation (<code>.sls</code>):</strong> Built on <code>(rnrs)</code>, <code>(srfi :226 control ...)</code>, and <code>(srfi :230 atomic)</code>, integrating <code>&amp;consumed-continuation</code> directly as a subtype of SRFI 226's <code>&amp;continuation</code> condition type, with a Chez Scheme ephemeron-backed registry specialization (<code>registry.chezscheme.sls</code>).</li>
     </ul>
 
     <h3 id="sample-implementation">Sample Implementation</h3>
@@ -490,11 +490,13 @@
     <p>The modular sample implementation consists of:</p>
     <ul>
       <li><code>lib/srfi/oneshot-continuations/conditions.{sld,scm,sls}</code></li>
+      <li><code>lib/srfi/oneshot-continuations/registry.{sls,chezscheme.sls}</code> (R<sup>6</sup>RS portable and Chez Scheme ephemeron registries)</li>
       <li><code>lib/srfi/oneshot-continuations/primitives.{sld,scm,sls}</code></li>
       <li><code>lib/srfi/oneshot-continuations/continuations.{sld,scm,sls}</code></li>
       <li><code>lib/srfi/oneshot-continuations/inspection.{sld,scm,sls}</code></li>
       <li><code>lib/srfi/oneshot-continuations.{sld,sls}</code> (composite libraries)</li>
-      <li><code>test-primitives.scm</code>, <code>test-semantics.scm</code>, <code>test-threading.scm</code>, <code>test-native-gambit.scm</code>, and <code>bench-oneshot.scm</code></li>
+      <li><code>test-primitives.scm</code>, <code>test-semantics.scm</code>, <code>test-threading.scm</code>, <code>test-native-gambit.scm</code>, <code>test-r6rs.sps</code>, and <code>bench-oneshot.scm</code></li>
+      <li><code>examples/cooperative-scheduler.scm</code>, <code>examples/algebraic-effects.scm</code>, and <code>examples/racing-timeout.scm</code></li>
     </ul>
 
     <h3 id="native-architecture">Native Runtime Architecture and Formal Verification</h3>
@@ -522,16 +524,16 @@
       </tbody>
     </table>
 
-    <p><strong>Three-layer formal verification summary:</strong> The atomic lifecycle, pre-CAS validation, prefix relativization, and weak-memory linearizability invariants of the Gambit-SMP native implementation have been verified across three independent formal layers:</p>
+    <p><strong>Three-layer formal verification summary:</strong> The atomic lifecycle, pre-CAS validation, prefix relativization, and weak-memory linearizability invariants of the Gambit-SMP native implementation have been verified across three independent formal layers. To keep this SRFI repository pure Scheme and submodule-free, the 21 self-contained verification artifacts are published in the companion repository <a href="https://github.com/tao3k/srfi-oneshot-continuations-formal"><code>tao3k/srfi-oneshot-continuations-formal</code></a> (reproducible via <code>make check</code>):</p>
 
     <table class="transitions">
       <thead>
-        <tr><th>Verification Layer</th><th>Tool / Memory Model</th><th>Scope Verified</th></tr>
+        <tr><th>Verification Layer</th><th>Tool / Memory Model</th><th>Artifacts &amp; Scope Verified</th></tr>
       </thead>
       <tbody>
-        <tr><td>Trace Model Checking</td><td>Quint (10,000+ randomized traces)</td><td>3-state lifecycle, pre-CAS barrier/prompt preservation, LCA unwind diff, prefix rebase</td></tr>
-        <tr><td>Mechanized Refinement Proofs</td><td>Lean 4 (0 <code>sorry</code>)</td><td>At-most-once consumption, rejected-call preservation, multi-shot rebase purity, barrier monotonicity</td></tr>
-        <tr><td>Weak-Memory Bounded Model Checking</td><td>CBMC (<code>--mm pso</code> + negative mutants)</td><td>C23 atomic CAS DRF-0 ordering, non-atomic &amp; premature-CAS mutants rejected</td></tr>
+        <tr><td>Trace Model Checking</td><td>Quint (<code>quint test</code> + randomized traces)</td><td>9 models: 3-state atomic lifecycle, pre-CAS barrier/prompt preservation, LCA unwind diff, prefix rebase, marks</td></tr>
+        <tr><td>Mechanized Refinement Proofs</td><td>Lean 4 (0 <code>sorry</code>)</td><td>4 proof modules: at-most-once consumption, rejected-call preservation, multi-shot rebase purity, barrier linearity</td></tr>
+        <tr><td>Weak-Memory Bounded Model Checking</td><td>CBMC (<code>--mm pso</code> + 32 negative mutants)</td><td>8 harnesses: C11/C23 atomic CAS DRF-0 ordering, all 32 injected violation mutants caught</td></tr>
       </tbody>
     </table>
 

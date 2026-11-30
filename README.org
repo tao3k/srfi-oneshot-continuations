@@ -21,13 +21,15 @@ The full specification document is located in [[file:srfi-oneshot-continuations.
 - =index.html= — Pre-submission landing page matching official SRFI repository layout.
 - =srfi-oneshot-continuations.html= — Full SRFI specification document following the SRFI 226 specification conventions.
 - =lib/srfi/oneshot-continuations.{sld,sls}= — Composite R7RS and R6RS libraries =(srfi oneshot-continuations)=.
-- =lib/srfi/oneshot-continuations/= — Modular R7RS (=.sld=/=.scm=) and R6RS (=.sls=) sublibraries (=conditions=, =primitives=, =continuations=, =inspection=, =testing=) built strictly on =(srfi 226)= and =(srfi 230)=.
+- =lib/srfi/oneshot-continuations/= — Modular R7RS (=.sld=/=.scm=) and R6RS (=.sls=) sublibraries (=conditions=, =registry= / =registry.chezscheme=, =primitives=, =continuations=, =inspection=, =testing=) built strictly on =(srfi 226)= and =(srfi 230)=.
 - =test-primitives.scm= — Portable unit tests for conditions, atomic three-state lifecycle, non-destructive pre-CAS validation, and inspection.
 - =test-semantics.scm= — Portable control-flow semantics tests (=dynamic-wind=, exceptions, multiple values, parameterization delimiting, marks, and opt-in multi-shot backtracking).
 - =test-threading.scm= — Multi-core SMP linearizability and GC stress tests (atomic at-most-once races, concurrent promote-vs-invoke linearizability, and cross-thread handoff).
 - =test-native-gambit.scm= — Native Gambit-SMP =(srfi 226)= conformance suite (O(1) pre-CAS continuation-barrier preservation, two-phase winding guard, prefix relativization, and 12-core SMP linearizability).
+- =test-r6rs.sps= — Top-level R6RS test program exercising =(srfi oneshot-continuations)= and the =&consumed-continuation= condition hierarchy.
+- =examples/= — Runnable example programs (=cooperative-scheduler.scm=, =algebraic-effects.scm=, =racing-timeout.scm=).
 - =bench-oneshot.scm= — Reproducible microbenchmark comparing native Gambit-SMP vs. the portable SRFI 226 + SRFI 230 shim.
-- =Makefile= — Targets: =make check=, =make check-native=, =make check-r6rs-syntax=, and =make bench=.
+- =Makefile= — Targets: =make check=, =make check-native=, =make check-r6rs-syntax=, =make check-examples=, and =make bench=.
 
 ** Running Tests and Benchmarks
 
@@ -35,6 +37,7 @@ The full specification document is located in [[file:srfi-oneshot-continuations.
 make check
 make check-native
 make check-r6rs-syntax
+make check-examples
 make bench
 #+end_src
 
@@ -43,3 +46,12 @@ To override the Scheme runtime (e.g., Gambit-SMP with explicit library path and 
 #+begin_src sh
 make check SCHEME="gsi -:~~lib=/path/to/gambit/lib,search=lib,p12"
 #+end_src
+
+** Companion Formal Verification Suite
+
+To keep this SRFI repository pure Scheme and submodule-free, the scoped formal
+verification models (9 Quint trace models, 4 Lean 4 refinement proof modules,
+and 8 CBMC =--mm pso= weak-memory harnesses with 32 negative mutants) are
+maintained in a dedicated companion repository:
+
+- [[https://github.com/tao3k/srfi-oneshot-continuations-formal][tao3k/srfi-oneshot-continuations-formal]] (run =make check= to reproduce all layers)

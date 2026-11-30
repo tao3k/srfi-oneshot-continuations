@@ -19,7 +19,8 @@
     (only (srfi :226 control continuations)
           continuation-prompt-available?)
     (srfi :230 atomic)
-    (srfi oneshot-continuations conditions))
+    (srfi oneshot-continuations conditions)
+    (srfi oneshot-continuations registry))
 
   (define %STATE-LIVE      0)
   (define %STATE-CONSUMED  1)
@@ -33,7 +34,7 @@
       (immutable tag       %cell-tag)))
 
   (define %registry-lock (make-atomic-flag))
-  (define %registry (make-eq-hashtable))
+  (define %registry (make-continuation-registry))
 
   (define (%with-registry-lock thunk)
     (let spin ()
