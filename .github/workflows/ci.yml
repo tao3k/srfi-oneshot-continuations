@@ -1,0 +1,113 @@
+# SPDX-FileCopyrightText: 2026 Guangtao / Gambit/Gerbil Contributors
+# SPDX-License-Identifier: MIT
+
+name: SRFI Draft Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint-and-syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate HTML5 tag balance
+        run: |
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+
+          VOID = {"meta", "link", "br", "hr", "img", "input", "source", "area", "base", "col", "embed", "param", "track", "wbr"}
+
+          class StrictHTMLCheck(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.stack = []
+              def handle_starttag(self, tag, attrs):
+                  if tag not in VOID:
+                      self.stack.append(tag)
+              def handle_endtag(self, tag):
+                  if not self.stack or self.stack[-1] != tag:
+                      raise SystemExit(f"Tag mismatch: </{tag}> vs {self.stack[-5:]}")
+                  self.stack.pop()
+
+          for path in ("index.html", "srfi-oneshot-continuations.html"):
+              parser = StrictHTMLCheck()
+              with open(path, "r", encoding="utf-8") as fh:
+                  parser.feed(fh.read())
+              if parser.stack:
+                  raise SystemExit(f"Unclosed tags in {path}: {parser.stack}")
+          print("HTML5 tag balance OK")
+          PY
+
+      - name: Verify SPDX license headers and balanced Scheme S-expressions
+        run: |
+          python3 - <<'PY'
+          import pathlib
+
+          scheme_files = sorted(
+              list(pathlib.Path(".").glob("*.scm"))
+              + list(pathlib.Path(".").glob("*.sps"))
+              + list(pathlib.Path("examples").glob("*.scm"))
+              + list(pathlib.Path("lib").rglob("*.sld"))
+              + list(pathlib.Path("lib").rglob("*.sls"))
+              + list(pathlib.Path("lib").rglob("*.scm"))
+          )
+
+          def check_balanced(text, path):
+              stack = []
+              pairs = {")": "(", "]": "["}
+              i, n = 0, len(text)
+              in_str = False
+              while i < n:
+                  c = text[i]
+                  if in_str:
+                      if c == "\\":
+                          i += 2
+                          continue
+                      if c == '"':
+                          in_str = False
+                      i += 1
+                      continue
+                  if c == ";":
+                      while i < n and text[i] != "\n":
+                          i += 1
+                      continue
+                  if c == "#":
+                      if i + 1 < n and text[i + 1] == "\\":
+                          i += 3
+                          continue
+                      if i + 1 < n and text[i + 1] == "|":
+                          i += 2
+                          depth = 1
+                          while i < n and depth > 0:
+                              if text[i:i+2] == "#|":
+                                  depth += 1
+                                  i += 2
+                              elif text[i:i+2] == "|#":
+                                  depth -= 1
+                                  i += 2
+                              else:
+                                  i += 1
+                          continue
+                  if c == '"':
+                      in_str = True
+                  elif c in "([":
+                      stack.append(c)
+                  elif c in ")]":
+                      if not stack or stack[-1] != pairs[c]:
+                          raise SystemExit(f"Unbalanced delimiter {c!r} in {path}")
+                      stack.pop()
+                  i += 1
+              if in_str or stack:
+                  raise SystemExit(f"Unclosed string/delimiter in {path}: {stack}")
+
+          for p in scheme_files:
+              txt = p.read_text(encoding="utf-8")
+              assert "SPDX-License-Identifier: MIT" in txt[:300], f"Missing SPDX header in {p}"
+              check_balanced(txt, p)
+
+          print(f"Verified SPDX headers and S-expression balance across {len(scheme_files)} Scheme files")
+          PY

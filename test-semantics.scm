@@ -136,4 +136,81 @@
          (list (+ a b))))
      tag)))
 
+;; 7. Exception inside call-in-one-shot-continuation proc leaves k irreversibly consumed
+(let ((tag (make-continuation-prompt-tag 'cic-exn))
+      (saved #f))
+  (call-with-continuation-prompt
+   (lambda ()
+     (+ 1 (call-with-one-shot-composable-continuation
+           (lambda (k) (set! saved k) 0)
+           tag)))
+   tag)
+  (test-equal 'cic-proc-boom '(proc-boom #f consumed)
+    (guard (e (#t (list e
+                        (consumed-continuation-error? e)
+                        (one-shot-continuation-state saved))))
+      (call-in-one-shot-continuation saved (lambda () (raise 'proc-boom)))))
+  (test-assert 'cic-still-consumed
+    (guard (e ((consumed-continuation-error? e) #t) (else #f))
+      (saved 5)
+      #f)))
+
+;; 8. Abandoning a live one-shot continuation captured inside dynamic-wind does NOT re-run after-thunk
+(let ((tag (make-continuation-prompt-tag 'dw-abandon))
+      (after-count 0)
+      (abandoned #f))
+  (call-with-continuation-prompt
+   (lambda ()
+     (dynamic-wind
+       (lambda () #f)
+       (lambda ()
+         (call-with-one-shot-composable-continuation
+          (lambda (k) (set! abandoned k) 'left-live)
+          tag))
+       (lambda () (set! after-count (+ after-count 1)))))
+   tag)
+  (test-equal 'dw-abandon-live 'live (one-shot-continuation-state abandoned))
+  (set! abandoned #f)
+  (test-equal 'dw-abandon-after-once 1 after-count))
+
+;; 9. Composable one-shot capture across a continuation barrier raises at capture time
+(let ((tag (make-continuation-prompt-tag 'bar-capture)))
+  (test-assert 'comp-capture-blocked-by-barrier
+    (call-with-continuation-prompt
+     (lambda ()
+       (guard (e (#t #t))
+         (call-with-continuation-barrier
+          (lambda ()
+            (call-with-one-shot-composable-continuation
+             (lambda (k) (k 1))
+             tag)))
+         #f))
+     tag)))
+
+;; 10. Multiple values (0 and 3) through non-composable one-shot & return-to-one-shot
+(let ((tag (make-continuation-prompt-tag 'nc-mv))
+      (k0 #f) (k3 #f))
+  (call-with-continuation-prompt
+   (lambda ()
+     (call-with-values
+      (lambda ()
+        (call-with-one-shot-non-composable-continuation
+         (lambda (k) (set! k0 k) (values))
+         tag))
+      list))
+   tag)
+  (call-with-continuation-prompt
+   (lambda ()
+     (call-with-values
+      (lambda ()
+        (call-with-one-shot-non-composable-continuation
+         (lambda (k) (set! k3 k) (values 0))
+         tag))
+      list))
+   tag)
+  (test-equal 'nc-mv-0 '()
+    (call-with-continuation-prompt (lambda () (return-to-one-shot k0)) tag))
+  (test-equal 'nc-mv-3 '(x y z)
+    (call-with-continuation-prompt (lambda () (return-to-one-shot k3 'x 'y 'z)) tag)))
+
 (test-end)
