@@ -191,4 +191,114 @@
         (loop-r (+ r 1)))))
   (test-equal 'nat-smp-linearizable #t all-ok?))
 
+;; 8. Full native API parity: `call-in-one-shot-continuation`, `call-in-one-shot`,
+;;    `return-to-one-shot`, `one-shot-continuation-marks`, `one-shot-continuation-prompt-available?`,
+;;    and exact `consumed-continuation-error-continuation` on direct invocation.
+(let ((t-out (make-continuation-prompt-tag 'nat-parity-out))
+      (t-in  (make-continuation-prompt-tag 'nat-parity-in))
+      (kc #f)
+      (kn #f))
+  (call-with-continuation-prompt
+   (lambda ()
+     (with-continuation-mark 'k 'outer
+       (call-with-continuation-prompt
+        (lambda ()
+          (with-continuation-mark 'k 'inner
+            (+ 10 (call-with-one-shot-composable-continuation
+                   (lambda (k) (set! kc k) 0)
+                   t-out))))
+        t-in)))
+   t-out)
+  (call-with-continuation-prompt
+   (lambda ()
+     (call-with-one-shot-non-composable-continuation
+      (lambda (k) (set! kn k) 0)
+      t-out))
+   t-out)
+  (test-error 'nat-cios-rejects-comp (lambda () (call-in-one-shot kc values 1)))
+  (test-error 'nat-rtos-rejects-comp (lambda () (return-to-one-shot kc 1)))
+  (test-equal 'nat-kc-live-after-cios-reject 'live (one-shot-continuation-state kc))
+  (test-equal 'nat-os-marks-inner '(inner)
+    (continuation-mark-set->list (one-shot-continuation-marks kc t-in) 'k))
+  (test-equal 'nat-os-prompt-avail-in #t (one-shot-continuation-prompt-available? t-in kc))
+  (test-equal 'nat-os-prompt-avail-out #t (one-shot-continuation-prompt-available? t-out kn))
+  (test-equal 'nat-cios-comp 52 (call-in-one-shot-continuation kc + 20 22))
+  (test-equal 'nat-direct-cce-cont #t
+    (guard (e ((consumed-continuation-error? e)
+               (eq? (consumed-continuation-error-continuation e) kc)))
+      (kc 1)
+      #f))
+  (test-equal 'nat-os-marks-consumed '()
+    (continuation-mark-set->list (one-shot-continuation-marks kc t-in) 'k))
+  (test-equal 'nat-os-prompt-consumed #f (one-shot-continuation-prompt-available? t-in kc))
+  (test-equal 'nat-rtos-noncomp 77
+    (call-with-continuation-prompt
+     (lambda () (return-to-one-shot kn 77))
+     t-out))
+  (test-equal 'nat-kn-consumed-prompt #f (one-shot-continuation-prompt-available? t-out kn)))
+
+;; 9. Native 12-core SMP Invariant I6 torn-free nested-prompt inspection race:
+;;    Concurrent `one-shot-continuation-marks` / `continuation-marks` racing with
+;;    consumption must observe either '(inner) or '(), never torn '(inner outer).
+(let ((nthreads (max 4 (##current-vm-processor-count)))
+      (all-clean? #t))
+  (let rloop ((r 0))
+    (when (< r 40)
+      (let ((t-out (make-continuation-prompt-tag 'nat-i6-out))
+            (t-in  (make-continuation-prompt-tag 'nat-i6-in))
+            (saved #f)
+            (go    (make-atomic-fxbox 0))
+            (bad   (make-atomic-fxbox 0)))
+        (call-with-continuation-prompt
+         (lambda ()
+           (with-continuation-mark 'k 'outer
+             (call-with-continuation-prompt
+              (lambda ()
+                (with-continuation-mark 'k 'inner
+                  (begin
+                    (call-with-one-shot-composable-continuation
+                     (lambda (k) (set! saved k) 'cap)
+                     t-out)
+                    'ok)))
+              t-in)))
+         t-out)
+        (let* ((consumer
+                (make-thread
+                 (lambda ()
+                   (let wait ()
+                     (when (= (atomic-fxbox-ref go (memory-order acquire)) 0)
+                       (thread-yield!)
+                       (wait)))
+                   (saved))))
+               (observers
+                (let loop ((i 0) (acc '()))
+                  (if (= i (- nthreads 1))
+                      acc
+                      (let ((th (make-thread
+                                 (lambda ()
+                                   (let wait ()
+                                     (when (= (atomic-fxbox-ref go (memory-order acquire)) 0)
+                                       (thread-yield!)
+                                       (wait)))
+                                   (guard (e (#t (atomic-fxbox+/fetch! bad 1)))
+                                     (let ((l1 (continuation-mark-set->list
+                                                (one-shot-continuation-marks saved t-in) 'k))
+                                           (l2 (continuation-mark-set->list
+                                                (continuation-marks saved t-in) 'k))
+                                           (pa (one-shot-continuation-prompt-available? t-in saved)))
+                                       (unless (and (or (equal? l1 '(inner)) (null? l1))
+                                                    (or (equal? l2 '(inner)) (null? l2))
+                                                    (boolean? pa))
+                                         (atomic-fxbox+/fetch! bad 1))))))))
+                        (thread-start! th)
+                        (loop (+ i 1) (cons th acc)))))))
+          (thread-start! consumer)
+          (atomic-fxbox+/fetch! go 1 (memory-order release))
+          (thread-join! consumer)
+          (for-each thread-join! observers))
+        (unless (= (atomic-fxbox-ref bad) 0)
+          (set! all-clean? #f))
+        (rloop (+ r 1)))))
+  (test-equal 'nat-smp-i6-torn-free #t all-clean?))
+
 (test-end)

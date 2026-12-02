@@ -574,9 +574,9 @@
         </tr>
         <tr>
           <td><strong>Gambit-SMP Native</strong><br>(<code>(srfi 226)</code> + <code>(gambit effect)</code>)</td>
-          <td>Inline C23 atomic state word, lock-free O(1) closure-code pointer identity, SATB-safe stack-segment reclaim, two-phase winding guard</td>
-          <td>Opaque <code>consumed-continuation-error</code> integrated into native <code>(srfi 226)</code> &amp; <code>(gambit effect)</code></td>
-          <td><code>srfi/226</code> 442/442, <code>gambit/effect</code> 706/706, <code>gambit/parallel</code> 236/236 across <code>p=1/4/12</code>; C &amp; JS targets, 0 warnings</td>
+          <td>Inline C23 atomic state word, lock-free O(1) closure-code pointer identity, torn-free atomic I6 inspection, SATB-safe pre-reclaim stack-segment clearing, two-phase winding guard</td>
+          <td>Opaque <code>consumed-continuation-error</code> integrated into native <code>(srfi 226)</code> (full 19/19 API parity) &amp; <code>(gambit effect)</code></td>
+          <td><code>srfi/226</code> 470/470, <code>gambit/effect</code> 707/707, <code>gambit/parallel</code> 236/236 across <code>p=1/4/12</code>; <code>test-native-gambit</code> (41 assertions); C &amp; JS targets, 0 warnings</td>
         </tr>
         <tr>
           <td><strong>Gerbil Scheme SMP</strong><br>(<code>:std/control</code>)</td>

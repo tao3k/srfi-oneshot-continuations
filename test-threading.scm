@@ -11,6 +11,9 @@
                 call-with-one-shot-composable-continuation
                 call-with-one-shot-non-composable-continuation
                 call/1cc
+                call-in-one-shot-continuation
+                call-in-one-shot
+                return-to-one-shot
                 one-shot-continuation?
                 one-shot-composable-continuation?
                 one-shot-non-composable-continuation?
@@ -18,6 +21,8 @@
                 one-shot-continuation-consumed?
                 one-shot-continuation-promoted?
                 promote-one-shot-continuation!
+                one-shot-continuation-marks
+                one-shot-continuation-prompt-available?
                 make-consumed-continuation-error
                 consumed-continuation-error?
                 consumed-continuation-error-message

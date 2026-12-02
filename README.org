@@ -30,7 +30,7 @@ Validated across two independent native Scheme runtimes plus the portable R7RS/R
 | Implementation | State & Identity | Condition Integration | Verified Test Suites |
 |----------------+------------------+-----------------------+----------------------|
 | *Portable Reference* (=(srfi oneshot-continuations)=) | SRFI 230 =atomic-fxbox= / =atomic-box= + weak/ephemeron registry | R7RS record; R6RS =&consumed-continuation= <: =&continuation= | 108 assertions (=p=1/4/12=), 8/8 R6RS syntax, 3 examples |
-| *Gambit-SMP Native* (=(srfi 226)= + =(gambit effect)=) | Inline C23 atomic cell + lock-free O(1) closure-code identity + SATB reclaim | Opaque =consumed-continuation-error= | =srfi/226= 442/442, =gambit/effect= 706/706, =gambit/parallel= 236/236 (=p=1/4/12=, C & JS 0 warnings) |
+| *Gambit-SMP Native* (=(srfi 226)= + =(gambit effect)=) | Inline C23 atomic cell + lock-free O(1) closure-code identity + torn-free atomic I6 inspection + SATB-safe reclaim | Opaque =consumed-continuation-error= (full 19/19 SRFI API parity) | =srfi/226= 470/470, =gambit/effect= 707/707, =gambit/parallel= 236/236 (=p=1/4/12=, C & JS 0 warnings) |
 | *Gerbil Scheme SMP* (=:std/control=) | 64-shard weak registry; inline atomic slot 8 + C-runtime rewind for =EffectContinuation= | =ConsumedContinuationError= <: =ContextError= | =control-test.ss=, =sync/nursery-test.ss=, =actor/nursery-test.ss= (all =MODULE-OK=) |
 
 Measured on Apple Silicon (12-core SMP, 100,000 single-thread iterations / 12 × 25,000 parallel iterations, interpreted drivers):
